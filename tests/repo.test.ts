@@ -87,6 +87,22 @@ describe("leerRamas", () => {
     ]);
   });
 
+  it("un PR mergeado cuya rama sigue existiendo conserva los archivos del PR", async () => {
+    gh.poner("README.md", "x", "feat/PAY-8-hmac"); // existe, pero sin commits propios respecto de main
+    gh.prTrabajo({
+      numero: 1,
+      rama: "feat/PAY-8-hmac",
+      titulo: "PAY-8",
+      autor: "ana",
+      estado: "mergeado",
+      actualizado: hace(1),
+      archivos: ["src/ipn/firma.ts"],
+    });
+    expect(await leer()).toEqual([
+      expect.objectContaining({ nombre: "feat/PAY-8-hmac", autor: "ana", archivos: ["src/ipn/firma.ts"] }),
+    ]);
+  });
+
   it("ignora los PRs de forks y los cerrados hace más de 30 días", async () => {
     gh.prTrabajo({
       numero: 1,

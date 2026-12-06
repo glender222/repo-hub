@@ -65,6 +65,11 @@ export async function leerRamas(octokit: Octokit, repo: Repo, o: OpcionesLectura
   const estadoPr = (p: (typeof prs)[number]) =>
     p.state === "open" ? ("abierto" as const) : p.merged_at ? ("mergeado" as const) : ("cerrado" as const);
 
+  const archivosDePr = async (numero: number) =>
+    (await octokit.paginate(octokit.pulls.listFiles, { ...repo, pull_number: numero, per_page: 100 })).map(
+      (f) => f.filename,
+    );
+
   const candidatas = ramasGh.filter((b) => b.name !== o.base && b.name !== RAMA_HUB);
   const desdeRamas = await enParalelo(candidatas, 8, async (b): Promise<Rama | null> => {
     const pr = prDe.get(b.name);
@@ -80,7 +85,8 @@ export async function leerRamas(octokit: Octokit, repo: Repo, o: OpcionesLectura
     return {
       nombre: b.name,
       autor: ultimo ? autorDe(ultimo) : (pr?.user?.login ?? "desconocido"),
-      archivos: (data.files ?? []).map((f) => f.filename),
+      // Rama ya mergeada que no se borró: el compare sale vacío; los archivos están en el PR.
+      archivos: ultimo ? (data.files ?? []).map((f) => f.filename) : await archivosDePr(pr!.number),
       ultimoCommit: fecha,
       sha: b.commit.sha,
       pr: pr ? { numero: pr.number, titulo: pr.title, estado: estadoPr(pr) } : null,
@@ -90,11 +96,10 @@ export async function leerRamas(octokit: Octokit, repo: Repo, o: OpcionesLectura
   const nombres = new Set(candidatas.map((b) => b.name));
   const huerfanos = [...prDe.values()].filter((p) => !nombres.has(p.head.ref));
   const desdePrs = await enParalelo(huerfanos, 8, async (p): Promise<Rama> => {
-    const archivos = await octokit.paginate(octokit.pulls.listFiles, { ...repo, pull_number: p.number, per_page: 100 });
     return {
       nombre: p.head.ref,
       autor: p.user?.login ?? "desconocido",
-      archivos: archivos.map((f) => f.filename),
+      archivos: await archivosDePr(p.number),
       ultimoCommit: p.merged_at ?? p.closed_at ?? p.updated_at,
       pr: { numero: p.number, titulo: p.title, estado: estadoPr(p) },
     };
