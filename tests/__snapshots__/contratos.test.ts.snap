@@ -1,0 +1,334 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`tools del MCP > el JSON Schema de cada tool no cambia sin que se vea en el PR 1`] = `
+{
+  "check_overlap": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "item_id": {
+        "pattern": "^[A-Z][A-Z0-9]{1,9}-[1-9]\\d*$",
+        "type": "string",
+      },
+      "paths": {
+        "items": {
+          "minLength": 1,
+          "type": "string",
+        },
+        "minItems": 1,
+        "type": "array",
+      },
+    },
+    "required": [
+      "paths",
+    ],
+    "type": "object",
+  },
+  "claim_task": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "item_id": {
+        "pattern": "^[A-Z][A-Z0-9]{1,9}-[1-9]\\d*$",
+        "type": "string",
+      },
+      "task_id": {
+        "pattern": "^T[1-9]\\d*$",
+        "type": "string",
+      },
+    },
+    "required": [
+      "item_id",
+      "task_id",
+    ],
+    "type": "object",
+  },
+  "create_item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "modulos": {
+        "items": {
+          "minLength": 1,
+          "type": "string",
+        },
+        "minItems": 1,
+        "type": "array",
+      },
+      "owner": {
+        "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$",
+        "type": "string",
+      },
+      "tareas": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "depende_de": {
+              "anyOf": [
+                {
+                  "pattern": "^T[1-9]\\d*$",
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
+            "titulo": {
+              "minLength": 1,
+              "type": "string",
+            },
+          },
+          "required": [
+            "titulo",
+          ],
+          "type": "object",
+        },
+        "type": "array",
+      },
+      "tipo": {
+        "enum": [
+          "feature",
+          "bug",
+          "refactor",
+          "chore",
+        ],
+        "type": "string",
+      },
+      "titulo": {
+        "minLength": 1,
+        "type": "string",
+      },
+    },
+    "required": [
+      "titulo",
+      "tipo",
+      "modulos",
+    ],
+    "type": "object",
+  },
+  "create_task": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "depende_de": {
+        "anyOf": [
+          {
+            "pattern": "^T[1-9]\\d*$",
+            "type": "string",
+          },
+          {
+            "type": "null",
+          },
+        ],
+      },
+      "item_id": {
+        "pattern": "^[A-Z][A-Z0-9]{1,9}-[1-9]\\d*$",
+        "type": "string",
+      },
+      "titulo": {
+        "minLength": 1,
+        "type": "string",
+      },
+    },
+    "required": [
+      "item_id",
+      "titulo",
+    ],
+    "type": "object",
+  },
+  "get_item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "id": {
+        "pattern": "^[A-Z][A-Z0-9]{1,9}-[1-9]\\d*$",
+        "type": "string",
+      },
+    },
+    "required": [
+      "id",
+    ],
+    "type": "object",
+  },
+  "link_branch": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "item_id": {
+        "pattern": "^[A-Z][A-Z0-9]{1,9}-[1-9]\\d*$",
+        "type": "string",
+      },
+      "rama": {
+        "minLength": 1,
+        "type": "string",
+      },
+    },
+    "required": [
+      "rama",
+      "item_id",
+    ],
+    "type": "object",
+  },
+  "list_items": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "estado": {
+        "enum": [
+          "propuesta",
+          "en_curso",
+          "en_review",
+          "hecha",
+          "cancelada",
+        ],
+        "type": "string",
+      },
+    },
+    "type": "object",
+  },
+  "record_decision": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "contexto": {
+        "minLength": 1,
+        "type": "string",
+      },
+      "decision": {
+        "minLength": 1,
+        "type": "string",
+      },
+      "item_id": {
+        "pattern": "^[A-Z][A-Z0-9]{1,9}-[1-9]\\d*$",
+        "type": "string",
+      },
+      "titulo": {
+        "minLength": 1,
+        "type": "string",
+      },
+    },
+    "required": [
+      "item_id",
+      "titulo",
+      "contexto",
+      "decision",
+    ],
+    "type": "object",
+  },
+  "release_task": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "item_id": {
+        "pattern": "^[A-Z][A-Z0-9]{1,9}-[1-9]\\d*$",
+        "type": "string",
+      },
+      "task_id": {
+        "pattern": "^T[1-9]\\d*$",
+        "type": "string",
+      },
+    },
+    "required": [
+      "item_id",
+      "task_id",
+    ],
+    "type": "object",
+  },
+  "update_item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "cambios": {
+        "additionalProperties": false,
+        "properties": {
+          "descripcion": {
+            "type": "string",
+          },
+          "estado": {
+            "enum": [
+              "propuesta",
+              "en_curso",
+              "en_review",
+              "hecha",
+              "cancelada",
+            ],
+            "type": "string",
+          },
+          "modulos": {
+            "items": {
+              "minLength": 1,
+              "type": "string",
+            },
+            "type": "array",
+          },
+          "owner": {
+            "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$",
+            "type": "string",
+          },
+          "tipo": {
+            "enum": [
+              "feature",
+              "bug",
+              "refactor",
+              "chore",
+            ],
+            "type": "string",
+          },
+          "titulo": {
+            "minLength": 1,
+            "type": "string",
+          },
+        },
+        "type": "object",
+      },
+      "id": {
+        "pattern": "^[A-Z][A-Z0-9]{1,9}-[1-9]\\d*$",
+        "type": "string",
+      },
+    },
+    "required": [
+      "id",
+      "cambios",
+    ],
+    "type": "object",
+  },
+  "update_task": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "depende_de": {
+        "anyOf": [
+          {
+            "pattern": "^T[1-9]\\d*$",
+            "type": "string",
+          },
+          {
+            "type": "null",
+          },
+        ],
+      },
+      "hecha": {
+        "type": "boolean",
+      },
+      "item_id": {
+        "pattern": "^[A-Z][A-Z0-9]{1,9}-[1-9]\\d*$",
+        "type": "string",
+      },
+      "task_id": {
+        "pattern": "^T[1-9]\\d*$",
+        "type": "string",
+      },
+      "titulo": {
+        "minLength": 1,
+        "type": "string",
+      },
+    },
+    "required": [
+      "item_id",
+      "task_id",
+    ],
+    "type": "object",
+  },
+}
+`;

@@ -1,0 +1,8 @@
+clave: PAY
+rama_base: main
+ramas_ignoradas:
+  - "dependabot/**"
+archivos_ignorados:
+  - "**/*.lock"
+  - "docs/**"
+dias_actividad: 30

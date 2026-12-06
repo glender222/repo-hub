@@ -1,0 +1,14 @@
+# PostgreSQL para desarrollo local: `pnpm db:up`
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: repohub
+      POSTGRES_PASSWORD: repohub
+      POSTGRES_DB: repohub
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata-dev:/var/lib/postgresql/data
+volumes:
+  pgdata-dev:
