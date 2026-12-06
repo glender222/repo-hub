@@ -8,12 +8,16 @@ import { mensajeCommit } from "@/adapters/github/rama-hub";
 import { HubError } from "@/domain/errores";
 import { escribirConfig, escribirItem, leerConfig, leerItem, RUTAS } from "@/domain/markdown";
 import { vincularRama } from "@/domain/operaciones";
+import { Config } from "@/domain/schemas";
 import { parsear, registrarActividad, type Contexto } from "./contexto";
-import { createItem } from "./items";
+import { createItem, itemsDelHub } from "./items";
 import { indexarConfig, indexarItem } from "./sincronizacion";
 import type { CrearItem } from "@/domain/operaciones";
 
 export async function linkBranch(ctx: Contexto, input: { item_id: string; rama: string }) {
+  const { items } = await itemsDelHub(ctx);
+  const otro = items.find((i) => i.id !== input.item_id && i.ramas_vinculadas.includes(input.rama.trim()));
+  if (otro) throw new HubError("ALREADY_LINKED", `${input.rama} ya está vinculada a ${otro.id}`, { item_id: otro.id });
   const r = await ctx.hub.actualizar(
     RUTAS.item(input.item_id),
     mensajeCommit("link_branch", `${input.item_id} ${input.rama}`, ctx.actor),
@@ -49,5 +53,32 @@ export async function ignoreBranch(ctx: Contexto, input: { rama: string }) {
   });
   await indexarConfig(ctx.proyectoId, leerConfig(r.contenido));
   await registrarActividad(ctx, { accion: "ignore_branch", descripcion: `ignoró la rama ${rama}`, sha: r.commit });
+  return { ok: true as const, sha: r.commit };
+}
+
+/** Ajustes · Sincronización: globs ignorados y días de actividad (solo el owner). */
+export async function updateConfig(
+  ctx: Contexto,
+  input: { ramas_ignoradas: string[]; archivos_ignorados: string[]; dias_actividad: number },
+) {
+  if (!ctx.esOwner) throw new HubError("NOT_ALLOWED", "Solo el owner del proyecto cambia la configuración");
+  const limpiar = (xs: string[]) => [...new Set(xs.map((x) => x.trim()).filter(Boolean))];
+  const r = await ctx.hub.actualizar(RUTAS.config, mensajeCommit("update_config", "config.yml", ctx.actor), (a) => {
+    const actual = leerConfig(a?.contenido ?? `clave: ${ctx.clave}\n`);
+    const nueva = Config.safeParse({
+      ...actual,
+      ramas_ignoradas: limpiar(input.ramas_ignoradas),
+      archivos_ignorados: limpiar(input.archivos_ignorados),
+      dias_actividad: input.dias_actividad,
+    });
+    if (!nueva.success) {
+      throw new HubError("VALIDATION", "Revisa los valores: los días son un entero mayor que 0", {
+        problemas: nueva.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
+      });
+    }
+    return escribirConfig(nueva.data);
+  });
+  await indexarConfig(ctx.proyectoId, leerConfig(r.contenido));
+  await registrarActividad(ctx, { accion: "update_config", descripcion: "cambió la configuración", sha: r.commit });
   return { ok: true as const, sha: r.commit };
 }

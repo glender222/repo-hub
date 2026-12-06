@@ -10,7 +10,7 @@ const NAV: { id: Seccion; texto: string; icono: string; listo: boolean }[] = [
   { id: "equipo", texto: "Equipo", icono: "group", listo: true },
   { id: "sin-vincular", texto: "Sin vincular", icono: "link_off", listo: true },
   { id: "onboarding", texto: "Onboarding", icono: "terminal", listo: false },
-  { id: "ajustes", texto: "Ajustes", icono: "settings", listo: false },
+  { id: "ajustes", texto: "Ajustes", icono: "settings", listo: true },
 ];
 
 /** Barra lateral + contenido. `base` es la ruta del proyecto ("/demo" o "/p/owner/repo"). */

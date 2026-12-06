@@ -13,10 +13,11 @@ import { descartarCruce } from "@/services/alertas";
 import { recordDecision } from "@/services/decisiones";
 import { sincronizar } from "@/services/sincronizacion";
 import { createItem, updateItem } from "@/services/items";
-import { createItemFromBranch, ignoreBranch, linkBranch } from "@/services/ramas";
+import { createItemFromBranch, ignoreBranch, linkBranch, updateConfig } from "@/services/ramas";
+import { crearTokenAgente, revocarToken } from "@/services/tokens";
 import { claimTask, createTask, releaseTask, updateTask } from "@/services/tareas";
 
-export type Resultado = { error: string | null; id?: string; avisos?: string[] };
+export type Resultado = { error: string | null; id?: string; avisos?: string[]; token?: string };
 
 async function ejecutar(
   owner: string,
@@ -167,5 +168,31 @@ export async function crearDesdeRama(
 export async function ignorarRama(owner: string, repo: string, rama: string) {
   return ejecutar(owner, repo, async (ctx) => {
     await ignoreBranch(ctx, { rama });
+  });
+}
+
+/** HU-13: crear un token para mi agente (se devuelve una sola vez). */
+export async function crearToken(owner: string, repo: string, producto: string) {
+  return ejecutar(owner, repo, async (ctx) => {
+    const r = await crearTokenAgente(ctx, { producto });
+    return { id: String(r.id), token: r.token };
+  });
+}
+
+/** HU-13: revocar un token propio. */
+export async function revocarTokenAgente(owner: string, repo: string, id: number) {
+  return ejecutar(owner, repo, async (ctx) => {
+    await revocarToken(ctx, id);
+  });
+}
+
+/** Ajustes · Sincronización (commit en docs/hub/config.yml). */
+export async function guardarConfig(
+  owner: string,
+  repo: string,
+  c: { ramas_ignoradas: string[]; archivos_ignorados: string[]; dias_actividad: number },
+) {
+  return ejecutar(owner, repo, async (ctx) => {
+    await updateConfig(ctx, c);
   });
 }

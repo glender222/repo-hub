@@ -36,6 +36,7 @@ export type ProyectoCargado = {
   proyecto: Proyecto;
   id: number;
   rol: "owner" | "miembro";
+  plan: "gratis" | "team";
   /** Archivos de la rama hub que no cumplen el esquema (no se muestran). */
   invalidos: string[];
   hub: RamaHub;
@@ -151,5 +152,5 @@ export async function cargarProyecto(
     descartadas,
     ahora: new Date().toISOString(),
   });
-  return { proyecto, id: p.id, rol, invalidos: p.archivosInvalidos, hub };
+  return { proyecto, id: p.id, rol, plan: p.plan, invalidos: p.archivosInvalidos, hub };
 }
