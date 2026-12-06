@@ -1,46 +1,12 @@
 "use client";
 
 /** Controles de tareas y decisiones del detalle (HU-05, HU-06). */
-import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import {
-  accionTarea,
-  cambiarEstadoItem,
-  nuevaDecision,
-  nuevaTarea,
-  sincronizarProyecto,
-  type Resultado,
-} from "@/app/p/acciones";
+import { useState } from "react";
+import { accionTarea, cambiarEstadoItem, nuevaDecision, nuevaTarea, sincronizarProyecto } from "@/app/p/acciones";
 import { Icono } from "../icono";
-import { BOTON_DISCRETO, BOTON_SECUNDARIO } from "../ui";
+import { BOTON_DISCRETO, BOTON_SECUNDARIO, MensajeError } from "../ui";
+import { useAccion } from "./accion";
 import type { Editor } from "./tipos";
-
-function useAccion() {
-  const router = useRouter();
-  const [pendiente, iniciar] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  const correr = (f: () => Promise<Resultado>, despues?: (r: Resultado) => void) => {
-    setError(null);
-    iniciar(async () => {
-      const r = await f();
-      if (r.error) setError(r.error);
-      else {
-        despues?.(r);
-        router.refresh();
-      }
-    });
-  };
-  return { pendiente, error, correr };
-}
-
-function MensajeError({ error }: { error: string | null }) {
-  if (!error) return null;
-  return (
-    <span role="alert" className="text-label-sm text-danger">
-      {error}
-    </span>
-  );
-}
 
 /** Checkbox de la tarea: marca o desmarca "hecha". */
 export function CheckTarea({
@@ -323,7 +289,7 @@ export function SelectorEstado({ editor, itemId, estado }: { editor: Editor; ite
 }
 
 /** HU-08: relee la rama hub y las ramas/PRs del repo. */
-export function BotonSincronizar({ editor }: { editor: Editor }) {
+export function BotonSincronizar({ editor, texto = "Sincronizar" }: { editor: Editor; texto?: string }) {
   const { pendiente, error, correr } = useAccion();
   const [hecho, setHecho] = useState<string | null>(null);
   return (
@@ -347,7 +313,7 @@ export function BotonSincronizar({ editor }: { editor: Editor }) {
         className={BOTON_SECUNDARIO}
       >
         <Icono nombre="sync" className={`text-[16px] ${pendiente ? "animate-spin" : ""}`} />
-        {pendiente ? "Sincronizando…" : "Sincronizar"}
+        {pendiente ? "Sincronizando…" : texto}
       </button>
     </span>
   );

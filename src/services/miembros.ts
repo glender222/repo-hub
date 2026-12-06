@@ -1,5 +1,5 @@
 import "server-only";
-import { desc, eq } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { getDb } from "@/adapters/db/client";
 import { membresias, miembros, proyectos } from "@/adapters/db/schema";
 
@@ -28,4 +28,14 @@ export async function ultimoProyecto(miembroId: number) {
     .orderBy(desc(membresias.ultimoAcceso))
     .limit(1);
   return fila ?? null;
+}
+
+/** Proyectos de los que es parte, por nombre (selector de la barra lateral). */
+export async function proyectosDe(miembroId: number): Promise<{ owner: string; repo: string }[]> {
+  return getDb()
+    .select({ owner: proyectos.repoOwner, repo: proyectos.repoNombre })
+    .from(membresias)
+    .innerJoin(proyectos, eq(membresias.proyectoId, proyectos.id))
+    .where(eq(membresias.miembroId, miembroId))
+    .orderBy(asc(proyectos.repoOwner), asc(proyectos.repoNombre));
 }

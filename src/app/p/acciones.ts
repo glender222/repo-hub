@@ -6,9 +6,8 @@
  * mostrarlo en la pantalla.
  */
 import { revalidatePath } from "next/cache";
-import { ErrorIA } from "@/adapters/openai/cliente";
+import { explicar } from "@/adapters/errores";
 import { auth } from "@/auth";
-import { esHubError } from "@/domain/errores";
 import { contextoDe, type Contexto } from "@/services/contexto";
 import { descartarCruce } from "@/services/alertas";
 import { aceptarExterna, revertirExterna } from "@/services/externas";
@@ -18,7 +17,7 @@ import { cambiarPlan } from "@/services/planes";
 import { recordDecision } from "@/services/decisiones";
 import { sincronizar } from "@/services/sincronizacion";
 import { createItem, updateItem } from "@/services/items";
-import { createItemFromBranch, ignoreBranch, linkBranch, updateConfig } from "@/services/ramas";
+import { createItemFromBranch, ignoreBranch, linkBranch, updateConfig, type CambiosConfig } from "@/services/ramas";
 import { crearTokenAgente, revocarToken } from "@/services/tokens";
 import { claimTask, createTask, releaseTask, updateTask } from "@/services/tareas";
 
@@ -37,9 +36,7 @@ async function ejecutar(
     revalidatePath(`/p/${owner}/${repo}`, "layout");
     return { error: null, ...(r ?? {}) };
   } catch (e) {
-    if (esHubError(e) || e instanceof ErrorIA) return { error: e.message };
-    console.error("acción de la UI", e);
-    return { error: "GitHub no respondió como esperábamos. Prueba de nuevo en un momento." };
+    return { error: explicar(e) };
   }
 }
 
@@ -192,11 +189,7 @@ export async function revocarTokenAgente(owner: string, repo: string, id: number
 }
 
 /** Ajustes · Sincronización (commit en docs/hub/config.yml). */
-export async function guardarConfig(
-  owner: string,
-  repo: string,
-  c: { ramas_ignoradas: string[]; archivos_ignorados: string[]; dias_actividad: number },
-) {
+export async function guardarConfig(owner: string, repo: string, c: CambiosConfig) {
   return ejecutar(owner, repo, async (ctx) => {
     await updateConfig(ctx, c);
   });

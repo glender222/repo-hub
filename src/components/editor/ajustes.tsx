@@ -4,9 +4,10 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { crearToken, guardarConfig, revocarTokenAgente } from "@/app/p/acciones";
-import { BotonCopiar } from "../aviso-cruce";
+import type { CambiosConfig } from "@/services/ramas";
+import { Bloque } from "../copiar";
 import { Icono } from "../icono";
-import { BOTON_DISCRETO, BOTON_PRIMARIO, BOTON_SECUNDARIO } from "../ui";
+import { BOTON_DISCRETO, BOTON_PRIMARIO, BOTON_SECUNDARIO, MensajeError } from "../ui";
 import type { Editor } from "./tipos";
 
 export type TokenVista = { id: number; nombre: string; creado: string; ultimoUso: string | null };
@@ -32,15 +33,6 @@ const DONDE: Record<string, string> = {
   Codex: "Agrégalo a ~/.codex/config.toml.",
   Otro: "Cualquier cliente MCP con transporte HTTP: esta URL y este header.",
 };
-
-function Bloque({ texto, etiqueta }: { texto: string; etiqueta: string }) {
-  return (
-    <div className="flex items-start justify-between gap-md rounded-md border border-border bg-background p-sm">
-      <pre className="overflow-x-auto font-mono text-mono-sm whitespace-pre text-text">{texto}</pre>
-      <BotonCopiar texto={texto} etiqueta={etiqueta} />
-    </div>
-  );
-}
 
 export function MiAgente({
   editor,
@@ -186,11 +178,7 @@ export function MiAgente({
           </div>
         )
       )}
-      {error && (
-        <span role="alert" className="text-label-sm text-danger">
-          {error}
-        </span>
-      )}
+      <MensajeError error={error} />
     </div>
   );
 }
@@ -256,13 +244,7 @@ function Chips({
   );
 }
 
-export function FormConfig({
-  editor,
-  inicial,
-}: {
-  editor?: Editor;
-  inicial: { ramas_ignoradas: string[]; archivos_ignorados: string[]; dias_actividad: number };
-}) {
+export function FormConfig({ editor, inicial }: { editor?: Editor; inicial: CambiosConfig }) {
   const router = useRouter();
   const [c, setC] = useState(inicial);
   const [error, setError] = useState<string | null>(null);
@@ -287,6 +269,23 @@ export function FormConfig({
         });
       }}
     >
+      <div className="flex flex-col gap-xs">
+        <label htmlFor="rama-base" className="text-label-sm text-text-muted">
+          Rama base
+        </label>
+        <input
+          id="rama-base"
+          required
+          value={c.rama_base}
+          disabled={!puede}
+          aria-describedby="ayuda-rama-base"
+          onChange={(e) => setC({ ...c, rama_base: e.target.value })}
+          className="w-[20rem] rounded-md border border-border bg-background px-sm py-sm font-mono text-mono-sm text-text focus:border-primary focus:ring-2 focus:ring-primary focus:outline-none"
+        />
+        <span id="ayuda-rama-base" className="text-label-sm text-text-muted">
+          Las demás ramas se comparan con ella para saber qué archivos tocan.
+        </span>
+      </div>
       <Chips
         titulo="Ramas ignoradas"
         valores={c.ramas_ignoradas}
@@ -320,11 +319,7 @@ export function FormConfig({
           {editor && !puede && " Solo el owner puede cambiarlos."}
         </p>
         <span className="flex items-center gap-sm">
-          {error && (
-            <span role="alert" className="text-label-sm text-danger">
-              {error}
-            </span>
-          )}
+          <MensajeError error={error} />
           {guardado && !pendiente && (
             <span role="status" className="text-label-sm text-success">
               Guardado

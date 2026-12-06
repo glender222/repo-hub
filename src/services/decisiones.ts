@@ -2,7 +2,8 @@
 import "server-only";
 import { mensajeCommit, siguienteNumero } from "@/adapters/github/rama-hub";
 import { HubError } from "@/domain/errores";
-import { ArchivoInvalido, escribirDecision, leerDecision, RUTAS } from "@/domain/markdown";
+import { ArchivoInvalido, escribirDecision, leerDecision } from "@/domain/markdown";
+import { RUTAS } from "@/domain/rutas";
 import { Decision, toolInputs } from "@/domain/schemas";
 import { itemOFallar, registrarActividad, type Contexto } from "./contexto";
 import { indexarDecision } from "./sincronizacion";

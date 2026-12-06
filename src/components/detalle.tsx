@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { EstadoTarea } from "@/domain/estados";
-import { RUTAS } from "@/domain/markdown";
+import { RUTAS } from "@/domain/rutas";
 import {
   detalleItem,
   fechaCorta,
@@ -10,7 +10,7 @@ import {
   type Proyecto,
   type TareaVista,
 } from "@/domain/vista";
-import { BotonCopiar } from "./aviso-cruce";
+import { BotonCopiar } from "./copiar";
 import {
   BotonTarea,
   CancelarItem,

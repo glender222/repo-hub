@@ -2,7 +2,7 @@ import { BotonSincronizar } from "./editor/controles";
 import { ModalItem } from "./editor/modal-item";
 import type { Editor } from "./editor/tipos";
 import Link from "next/link";
-import { RUTAS } from "@/domain/markdown";
+import { RUTAS } from "@/domain/rutas";
 import { haceCuanto, plural, tablero, type ItemResumen, type Proyecto } from "@/domain/vista";
 import { AvisoCruce } from "./aviso-cruce";
 import { Icono } from "./icono";

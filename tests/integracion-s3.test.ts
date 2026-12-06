@@ -210,7 +210,7 @@ describe.runIf(process.env.TEST_DATABASE)("Sprint 3 (integración)", () => {
       server.use(...otro.handlers);
       await expect(crear("otro")).rejects.toMatchObject({ code: "NOT_ALLOWED", detalle: { limite: "proyectos" } });
       expect(otro.commits).toEqual([]);
-      expect(await crear("otro", "team")).toMatchObject({ repo: "otro", reutilizado: false });
+      expect(await crear("otro", "team")).toMatchObject({ nombre: "otro", conexion: { hub: "creada" } });
     });
 
     it("solo el owner cambia el plan", async () => {

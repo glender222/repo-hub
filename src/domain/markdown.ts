@@ -9,15 +9,8 @@
  * Todo pasa por los esquemas: un archivo que no los cumple no se lee ni se escribe.
  */
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { RUTAS } from "./rutas";
 import { Config, Decision, Item } from "./schemas";
-
-export const RUTAS = {
-  config: "docs/hub/config.yml",
-  items: "docs/hub/items",
-  decisiones: "docs/hub/decisions",
-  item: (id: string) => `docs/hub/items/${id}.md`,
-  decision: (id: string) => `docs/hub/decisions/${id}.md`,
-} as const;
 
 export class ArchivoInvalido extends Error {
   constructor(

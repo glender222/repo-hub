@@ -8,21 +8,13 @@ import { asignarRama, crearDesdeRama, ignorarRama } from "@/app/p/acciones";
 import { TIPOS_ITEM, type TipoItem } from "@/domain/schemas";
 import type { Borrador } from "@/domain/sin-vincular";
 import { Icono } from "../icono";
-import { BOTON_PRIMARIO, BOTON_SECUNDARIO } from "../ui";
+import { BOTON_PRIMARIO, BOTON_SECUNDARIO, MensajeError } from "../ui";
 import type { Editor } from "./tipos";
 
 const CHICO_SECUNDARIO =
   "inline-flex items-center justify-center rounded-md border border-border bg-surface-raised px-sm py-xs text-label-sm text-text transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60";
 
 export type OpcionItem = { id: string; titulo: string };
-
-function Error({ error }: { error: string | null }) {
-  return error ? (
-    <span role="alert" className="text-label-sm text-danger">
-      {error}
-    </span>
-  ) : null;
-}
 
 /** Fila: "Asignar a…", "Crear ítem" e "Ignorar". Sin editor (la demo) quedan deshabilitados. */
 export function AccionesFila({
@@ -50,7 +42,7 @@ export function AccionesFila({
   const deshabilitado = !editor || pendiente;
   return (
     <div className="flex flex-wrap items-center justify-end gap-xs border-t border-border pt-xs">
-      <Error error={error} />
+      <MensajeError error={error} />
       <select
         aria-label={`Asignar ${rama} a un ítem`}
         disabled={deshabilitado}
@@ -112,7 +104,7 @@ export function AsignarSugerido({ editor, rama, itemId }: { editor?: Editor; ram
       >
         {pendiente ? "Asignando…" : `Asignar a ${itemId}`}
       </button>
-      <Error error={error} />
+      <MensajeError error={error} />
     </>
   );
 }
@@ -315,7 +307,7 @@ export function FormCrearDesdeRama({
         )}
       </div>
 
-      <Error error={error} />
+      <MensajeError error={error} />
       <div className="flex items-center justify-end gap-sm border-t border-border pt-sm">
         <Link href={hrefCancelar} scroll={false} className={BOTON_SECUNDARIO}>
           Cancelar

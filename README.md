@@ -55,6 +55,7 @@ pnpm verify          # todo lo anterior, en orden
 
 - **Contratos:** `src/domain/schemas.ts`. De ahí salen los tipos, la validación de los `.md` y los parámetros de las tools del MCP. Un snapshot del JSON Schema de cada tool hace visible cualquier cambio de contrato en el PR.
 - **Rama hub:** `docs/hub/config.yml`, `docs/hub/items/<ID>.md` y `docs/hub/decisions/DEC-N.md`. Cada acción es un commit de un solo archivo, con autor `hub-bot` y el actor real en el trailer (`Actor: ana via ui`).
+- **Conectar un repo:** antes de escribir, la app revisa el repo y dice qué va a pasar (`src/domain/conexion.ts`). Después crea la rama `hub`, o conserva la que ya tenga, pone al día el bloque de Repo Hub en `AGENTS.md` y sincroniza. Si la rama principal está protegida no escribe en ella: da el bloque para pegarlo a mano.
 - **Links a GitHub:** ítems, tareas, ramas, PRs, decisiones y commits abren su página (`src/domain/enlaces.ts`), tanto en las pantallas como en lo que `get_item` le da a un agente.
 - **Rama de una tarea:** es la que lleva el ID de la tarea después del ID del ítem, en su nombre (`feat/PAY-12-T3-webhook`) o en el título de su PR. La app y `get_item` sugieren ese nombre, así que el vínculo aparece solo al sincronizar.
 - **Datos de la demo:** `src/demo/` contiene el proyecto `pagos-app`: el plan (PAY-8 a PAY-14, DEC-2 y DEC-3), las ramas y los PRs. `scripts/sembrar-demo.mts` siembra esos mismos datos en [glender222/pagos-app](https://github.com/glender222/pagos-app). Ana, Beto y Clara son ficticios.

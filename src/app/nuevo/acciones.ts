@@ -1,37 +1,60 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { explicar } from "@/adapters/errores";
 import { auth, SCOPE_OWNER, signIn, tokenRepoCifrado } from "@/auth";
-import { esHubError } from "@/domain/errores";
-import { crearProyecto } from "@/services/proyectos";
+import type { Conexion, Revision } from "@/domain/conexion";
+import { crearProyecto, revisarRepo } from "@/services/proyectos";
 
-export type EstadoForm = { error: string | null };
+const SIN_ACCESO = "Falta autorizar el acceso a tus repositorios. Recarga la página.";
 
 /** Segundo signIn, solo para el owner: pide el scope repo para conectar un repositorio. */
 export async function pedirAccesoARepos() {
   await signIn("github", { redirectTo: "/nuevo" }, { scope: SCOPE_OWNER });
 }
 
-export async function crear(_prev: EstadoForm, form: FormData): Promise<EstadoForm> {
+async function duenoDelToken() {
   const sesion = await auth();
   if (!sesion?.user?.miembroId) redirect("/");
-  const tokenCifrado = await tokenRepoCifrado();
-  if (!tokenCifrado) return { error: "Falta autorizar el acceso a tus repositorios." };
+  const { miembroId: id, handle } = sesion.user;
+  return { miembro: { id, handle }, tokenCifrado: await tokenRepoCifrado() };
+}
 
-  let destino: string;
+export type ResultadoRevision = { revision: Revision | null; error: string | null };
+
+/** HU-24: al elegir un repo, cómo está y qué va a pasar si se conecta. Solo lee. */
+export async function revisar(repo: string): Promise<ResultadoRevision> {
+  const { miembro, tokenCifrado } = await duenoDelToken();
+  if (!tokenCifrado) return { revision: null, error: SIN_ACCESO };
   try {
-    const r = await crearProyecto({
-      miembro: { id: sesion.user.miembroId, handle: sesion.user.handle },
-      repo: String(form.get("repo") ?? ""),
-      clave: String(form.get("clave") ?? ""),
-      plan: form.get("plan") === "team" ? "team" : "gratis",
+    return { revision: await revisarRepo({ miembroId: miembro.id, repo: String(repo), tokenCifrado }), error: null };
+  } catch (e) {
+    return { revision: null, error: explicar(e) };
+  }
+}
+
+/** Resultado de conectar `repo`: el error es de ese repo, aunque después se elija otro. */
+export type EstadoConexion = { repo: string; conexion: Conexion | null; error: string | null };
+
+export async function conectar(_previo: EstadoConexion, form: FormData): Promise<EstadoConexion> {
+  const { miembro, tokenCifrado } = await duenoDelToken();
+  const campo = (nombre: string) => String(form.get(nombre) ?? "");
+  const repo = campo("repo");
+  if (!tokenCifrado) return { repo, conexion: null, error: SIN_ACCESO };
+  let r;
+  try {
+    r = await crearProyecto({
+      miembro,
+      repo,
+      clave: campo("clave"),
+      ramaBase: campo("rama_base"),
+      plan: campo("plan") === "team" ? "team" : "gratis",
       tokenCifrado,
     });
-    destino = `/p/${r.owner}/${r.repo}`;
   } catch (e) {
-    if (esHubError(e)) return { error: e.message };
-    console.error("crear proyecto", e);
-    return { error: "GitHub no respondió como esperábamos. Prueba de nuevo en un momento." };
+    return { repo, conexion: null, error: explicar(e) };
   }
-  redirect(destino);
+  // Ya era parte del proyecto (por ejemplo, si se perdió la respuesta del primer intento).
+  if (!r.conexion) redirect(`/p/${r.owner}/${r.nombre}`);
+  return { repo, conexion: r.conexion, error: null };
 }

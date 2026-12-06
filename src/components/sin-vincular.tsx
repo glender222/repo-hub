@@ -1,7 +1,7 @@
 /** HU-11 · Bandeja Sin vincular: ramas y PRs activos sin ítem (pantalla de Stitch). */
 import Link from "next/link";
 import { haceCuanto, plural, type Proyecto, type RamaVinculada } from "@/domain/vista";
-import { RUTAS } from "@/domain/markdown";
+import { RUTAS } from "@/domain/rutas";
 import { borradorDesdeRama, itemsQueComparten, modulosDeArchivos } from "@/domain/sin-vincular";
 import { AccionesFila, AsignarSugerido, FormCrearDesdeRama, type OpcionItem } from "./editor/sin-vincular";
 import { BotonSincronizar } from "./editor/controles";

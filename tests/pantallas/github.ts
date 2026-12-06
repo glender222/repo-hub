@@ -3,6 +3,6 @@
  * el falso de los demás tests y cualquier otra petición a internet falla.
  */
 import { setupServer } from "msw/node";
-import { githubFalso } from "../github-falso";
+import { reposDePrueba } from "./repos";
 
-setupServer(...githubFalso().handlers).listen({ onUnhandledFrame: "error" });
+setupServer(...reposDePrueba().handlers).listen({ onUnhandledFrame: "error" });

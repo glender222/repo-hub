@@ -27,10 +27,23 @@ async function cookie({ id, handle, repoToken }: Sesion) {
   return `${salt}=${await encode({ token, salt, secret: getEnv().AUTH_SECRET })}`;
 }
 
-export async function abrir(ruta: string, sesion?: Sesion): Promise<Nodo> {
-  const r = await fetch(inject("url") + ruta, { headers: sesion ? { cookie: await cookie(sesion) } : {} });
+async function pedir(ruta: string, sesion?: Sesion, opciones: RequestInit = {}): Promise<Nodo> {
+  const headers = { origin: inject("url"), ...(sesion ? { cookie: await cookie(sesion) } : {}) };
+  const r = await fetch(inject("url") + ruta, { headers, ...opciones });
   if (!r.ok || r.redirected) throw new Error(`${ruta} respondió ${r.status} en ${r.url}`);
   return leerHtml(await r.text());
+}
+
+export const abrir = (ruta: string, sesion?: Sesion) => pedir(ruta, sesion);
+
+/** Envía el formulario de una pantalla como el navegador sin JavaScript. `datos` son los campos que se llenan. */
+export function enviar(ruta: string, form: Nodo, datos: Record<string, string>, sesion?: Sesion): Promise<Nodo> {
+  const body = new FormData();
+  for (const { atributos: a } of buscar(form, (n) => n.etiqueta === "input" && n.atributos.type === "hidden")) {
+    body.append(a.name!, a.value ?? "");
+  }
+  for (const [nombre, valor] of Object.entries(datos)) body.set(nombre, valor);
+  return pedir(ruta, sesion, { method: "POST", body });
 }
 
 const esDialogo = (n: Nodo) => n.etiqueta === "dialog";

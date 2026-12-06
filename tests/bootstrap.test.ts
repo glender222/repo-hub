@@ -1,8 +1,9 @@
-/** HU-02: rama hub huérfana y bloque de AGENTS.md idempotente. */
+/** HU-02 y HU-24: revisar un repo, rama hub huérfana y bloque de AGENTS.md idempotente. */
 import { Octokit } from "@octokit/rest";
+import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
-import { asegurarAgentsMd, asegurarRamaHub, infoRepo } from "@/adapters/github/bootstrap";
-import { bloqueAgentes, conBloque, FIN, INICIO } from "@/domain/agents-md";
+import { asegurarAgentsMd, asegurarRamaHub, infoRepo, iniciarRepo } from "@/adapters/github/bootstrap";
+import { bloqueAgentes, conBloque, FIN, INICIO, URL_MCP } from "@/domain/agents-md";
 import { proyectoDemo } from "@/demo/cargar";
 import { leerConfig } from "@/domain/markdown";
 import { Config, toolInputs } from "@/domain/schemas";
@@ -13,7 +14,6 @@ import { server } from "./setup";
 const REPO = { owner: "glender222", repo: "pagos-app" };
 const ACTOR = { miembro: "glender222", via: "ui" as const };
 const CONFIG = Config.parse({ clave: "PAY" });
-const MCP = "https://repo-hub.glendervargas.me/api/mcp";
 
 let gh: ReturnType<typeof githubFalso>;
 const octokit = new Octokit({ auth: "token-de-prueba" });
@@ -24,13 +24,13 @@ beforeEach(() => {
 });
 
 describe("bloque de AGENTS.md", () => {
-  const bloque = bloqueAgentes({ clave: "PAY", urlMcp: MCP });
+  const bloque = bloqueAgentes("PAY");
 
   it("lleva la clave, la URL del MCP y los marcadores", () => {
     expect(bloque.startsWith(INICIO)).toBe(true);
     expect(bloque.endsWith(FIN)).toBe(true);
     expect(bloque).toContain("**PAY**");
-    expect(bloque).toContain(MCP);
+    expect(bloque).toContain(URL_MCP);
   });
 
   it("solo nombra tools y campos que existen, y pide usar la rama sugerida", () => {
@@ -64,12 +64,79 @@ describe("bloque de AGENTS.md", () => {
 
 describe("infoRepo", () => {
   it("rama principal y permiso de escritura", async () => {
-    expect(await infoRepo(octokit, REPO)).toEqual({ ramaPrincipal: "main", puedeEscribir: true, privado: true });
+    expect(await infoRepo(octokit, REPO)).toEqual({
+      owner: "glender222",
+      nombre: "pagos-app",
+      privado: true,
+      puedeEscribir: true,
+      principal: "main",
+      protegida: false,
+      ramas: ["main"],
+      hub: null,
+      agentsAlDia: false,
+    });
   });
 
   it("sin permiso de push", async () => {
     gh.info.permissions = { push: false, admin: false };
     expect((await infoRepo(octokit, REPO)).puedeEscribir).toBe(false);
+  });
+
+  it("propone la rama principal primero, sea cual sea, y dice si está protegida", async () => {
+    gh = githubFalso("glender222", "pagos-app", { principal: "master" });
+    server.use(...gh.handlers);
+    gh.ramas.clear(); // GitHub las da en orden alfabético
+    gh.poner("README.md", "x", "dev");
+    gh.poner("README.md", "x", "master");
+    gh.protegidas.add("master");
+    expect(await infoRepo(octokit, REPO)).toMatchObject({
+      principal: "master",
+      protegida: true,
+      ramas: ["master", "dev"],
+    });
+  });
+
+  it("un repo vacío no tiene ramas, pero sí el nombre de la principal", async () => {
+    server.use(...githubFalso("glender222", "pagos-app", { vacio: true }).handlers);
+    expect(await infoRepo(octokit, REPO)).toMatchObject({ principal: "main", ramas: [], hub: null });
+  });
+
+  it("distingue una rama hub de Repo Hub de una ajena", async () => {
+    gh.poner("index.html", "otra cosa");
+    expect((await infoRepo(octokit, REPO)).hub).toBe("ajena");
+    gh.poner("docs/hub/config.yml", "clave: [esto no es una clave]\n");
+    expect((await infoRepo(octokit, REPO)).hub).toBe("ajena");
+    gh.poner("docs/hub/config.yml", "clave: PAY\nrama_base: dev\n");
+    const info = await infoRepo(octokit, REPO);
+    expect(info).toMatchObject({ hub: { clave: "PAY", ramaBase: "dev" }, ramas: ["main"], agentsAlDia: false });
+    gh.poner("AGENTS.md", conBloque("# Reglas\n", bloqueAgentes("PAY")), "main");
+    expect((await infoRepo(octokit, REPO)).agentsAlDia).toBe(true);
+  });
+
+  it("si no existe o no tengo acceso, lo dice", async () => {
+    server.use(
+      http.get("https://api.github.com/repos/glender222/pagos-app", () => new HttpResponse(null, { status: 404 })),
+    );
+    await expect(infoRepo(octokit, REPO)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      message: "No existe `glender222/pagos-app` o no tienes acceso",
+    });
+  });
+});
+
+describe("repo vacío", () => {
+  it("el primer commit es AGENTS.md en la rama principal y después se puede crear la rama hub", async () => {
+    gh = githubFalso("glender222", "pagos-app", { principal: "trunk", vacio: true });
+    server.use(...gh.handlers);
+    await expect(asegurarRamaHub(octokit, REPO, CONFIG, ACTOR)).rejects.toMatchObject({ status: 409 });
+    await iniciarRepo(octokit, REPO, { clave: "PAY", actor: ACTOR });
+    await asegurarRamaHub(octokit, REPO, CONFIG, ACTOR);
+    expect(gh.commits.map((c) => [c.rama, c.ruta, c.mensaje.split("\n")[0], c.autor.name])).toEqual([
+      ["trunk", "AGENTS.md", "setup_agents_md PAY", "hub-bot"],
+      ["hub", "docs/hub/config.yml", "create_project PAY", "hub-bot"],
+    ]);
+    expect(gh.contenido("AGENTS.md", "trunk")).toBe(`${bloqueAgentes("PAY")}\n`);
+    expect(gh.commits[1]!.padres).toEqual([]);
   });
 });
 
@@ -93,33 +160,33 @@ describe("rama hub", () => {
 });
 
 describe("AGENTS.md en la rama principal", () => {
+  const asegurar = (protegida = false) =>
+    asegurarAgentsMd(octokit, REPO, { rama: "main", protegida, clave: "PAY", actor: ACTOR });
+
   it("lo crea si no existe y no vuelve a escribir si ya está al día", async () => {
-    expect(await asegurarAgentsMd(octokit, REPO, "main", { clave: "PAY", urlMcp: MCP, actor: ACTOR })).toEqual({
-      modo: "commit",
-    });
+    expect(await asegurar()).toEqual({ modo: "escrito" });
     expect(gh.contenido("AGENTS.md", "main")).toContain(INICIO);
-    expect(await asegurarAgentsMd(octokit, REPO, "main", { clave: "PAY", urlMcp: MCP, actor: ACTOR })).toEqual({
-      modo: "sin_cambios",
-    });
+    expect(await asegurar()).toEqual({ modo: "al_dia" });
     expect(gh.commits.filter((c) => c.ruta === "AGENTS.md")).toHaveLength(1);
   });
 
   it("conserva lo que el equipo ya tenía", async () => {
     gh.poner("AGENTS.md", "# Nuestras reglas\n\nNada de any.\n", "main");
-    await asegurarAgentsMd(octokit, REPO, "main", { clave: "PAY", urlMcp: MCP, actor: ACTOR });
+    await asegurar();
     expect(gh.contenido("AGENTS.md", "main")!.startsWith("# Nuestras reglas\n\nNada de any.\n\n")).toBe(true);
   });
 
-  it("si main está protegida, abre un PR con el bloque y no falla", async () => {
-    gh.poner("AGENTS.md", "# Reglas\n", "main");
+  it("si main está protegida no crea rama, commit ni PR: devuelve el bloque y el link (HU-24)", async () => {
     gh.protegidas.add("main");
-    const r = await asegurarAgentsMd(octokit, REPO, "main", { clave: "PAY", urlMcp: MCP, actor: ACTOR });
-    expect(r).toEqual({ modo: "pr", url: "https://github.com/glender222/pagos-app/pull/1" });
+    const nuevo = "https://github.com/glender222/pagos-app/new/main?filename=AGENTS.md";
+    expect(await asegurar(true)).toEqual({ modo: "manual", motivo: null, bloque: bloqueAgentes("PAY"), url: nuevo });
+    gh.poner("AGENTS.md", "# Reglas\n", "main");
+    const editar = "https://github.com/glender222/pagos-app/edit/main/AGENTS.md";
+    expect(await asegurar(true)).toMatchObject({ modo: "manual", url: editar });
+    // Una regla que GitHub no marca como protección: mismo resultado, con su motivo.
+    expect(await asegurar()).toMatchObject({ modo: "manual", motivo: expect.stringContaining("pull request") });
     expect(gh.contenido("AGENTS.md", "main")).toBe("# Reglas\n");
-    expect(gh.contenido("AGENTS.md", "repo-hub/agents-md")).toContain(INICIO);
-    expect(gh.prs[0]).toMatchObject({ head: "repo-hub/agents-md", base: "main" });
-    // Repetirlo reutiliza el PR abierto.
-    expect(await asegurarAgentsMd(octokit, REPO, "main", { clave: "PAY", urlMcp: MCP, actor: ACTOR })).toEqual(r);
-    expect(gh.prs).toHaveLength(1);
+    expect([...gh.ramas.keys()]).toEqual(["main"]);
+    expect(gh.commits).toEqual([]);
   });
 });

@@ -18,6 +18,7 @@ import {
   ramas,
   tokensAgente,
 } from "@/adapters/db/schema";
+import { explicar } from "@/adapters/errores";
 import { RamaHub } from "@/adapters/github/rama-hub";
 import { leerConfig } from "@/domain/markdown";
 import { Config, type Decision, type Item } from "@/domain/schemas";
@@ -52,6 +53,8 @@ export type ProyectoCargado = {
   invalidos: string[];
   /** Commits en la rama hub que no hizo hub-bot y siguen sin resolver (HU-20). */
   externas: ExternaVista[];
+  /** Por qué falló la primera sincronización. El proyecto abre igual, para reintentar. */
+  errorSync: string | null;
   hub: RamaHub;
 };
 
@@ -76,7 +79,7 @@ export function ramaHubDe(p: { repoOwner: string; repoNombre: string; tokenOwner
 
 /**
  * Lee el proyecto desde el índice (base). Si nunca se sincronizó, sincroniza
- * primero (primera lectura tras conectar el repo).
+ * primero; si eso falla, el proyecto abre vacío y con el motivo (HU-24).
  */
 export async function cargarProyecto(
   owner: string,
@@ -86,17 +89,22 @@ export async function cargarProyecto(
   let fila = await proyectoDelMiembro(owner, repo, miembro.id);
   if (!fila) return null;
   const hub = ramaHubDe(fila.p);
+  let errorSync: string | null = null;
   if (!fila.p.ultimaSync) {
     const { sincronizar } = await import("./sincronizacion");
-    await sincronizar({
-      proyectoId: fila.p.id,
-      miembroId: miembro.id,
-      clave: fila.p.clave,
-      hub,
-      actor: { miembro: miembro.handle, via: "ui" },
-      esOwner: fila.rol === "owner",
-    });
-    fila = (await proyectoDelMiembro(owner, repo, miembro.id))!;
+    try {
+      await sincronizar({
+        proyectoId: fila.p.id,
+        miembroId: miembro.id,
+        clave: fila.p.clave,
+        hub,
+        actor: { miembro: miembro.handle, via: "ui" },
+        esOwner: fila.rol === "owner",
+      });
+      fila = (await proyectoDelMiembro(owner, repo, miembro.id))!;
+    } catch (e) {
+      errorSync = explicar(e);
+    }
   }
   const { p, rol } = fila;
   const db = getDb();
@@ -184,6 +192,7 @@ export async function cargarProyecto(
       archivos: e.archivos,
       cumple: !e.archivos.some((a) => p.archivosInvalidos.includes(a)),
     })),
+    errorSync,
     hub,
   };
 }

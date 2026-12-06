@@ -4,9 +4,9 @@
 import { useState } from "react";
 import { elegirPlan, invitar } from "@/app/p/acciones";
 import { DIAS_INVITACION, PRECIO_TEAM, type Plan } from "@/domain/planes";
-import { BotonCopiar } from "../aviso-cruce";
+import { BotonCopiar } from "../copiar";
 import { Icono } from "../icono";
-import { BOTON_DISCRETO, BOTON_SECUNDARIO } from "../ui";
+import { BOTON_DISCRETO, BOTON_SECUNDARIO, MensajeError } from "../ui";
 import { useAccion } from "./accion";
 import type { Editor } from "./tipos";
 
@@ -20,11 +20,7 @@ export function CambiarPlan({ editor, plan }: { editor?: Editor; plan: Plan }) {
       () => elegirPlan(editor.owner, editor.repo, nuevo),
       () => setAbierto(false),
     );
-  const alerta = error && (
-    <span role="alert" className="text-label-sm text-danger">
-      {error}
-    </span>
-  );
+  const alerta = <MensajeError error={error} />;
 
   if (plan === "team") {
     return (
@@ -122,11 +118,7 @@ export function Invitar({ editor, lleno }: { editor?: Editor; lleno: boolean }) 
           <BotonCopiar texto={link} etiqueta="Copiar link de invitación" />
         </div>
       )}
-      {error && (
-        <span role="alert" className="text-label-sm text-danger">
-          {error}
-        </span>
-      )}
+      <MensajeError error={error} />
     </div>
   );
 }

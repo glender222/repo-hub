@@ -16,7 +16,7 @@ import { join, relative } from "node:path";
 import { octokitCon } from "../src/adapters/github/cliente";
 import { RamaHub } from "../src/adapters/github/rama-hub";
 import { RAMAS } from "../src/demo/repo";
-import { bloqueAgentes, conBloque, URL_MCP } from "../src/domain/agents-md";
+import { bloqueAgentes, conBloque } from "../src/domain/agents-md";
 import { leerConfig } from "../src/domain/markdown";
 import { HUB_BOT } from "../src/domain/schemas";
 
@@ -149,7 +149,7 @@ for (const carpeta of ["docs/hub/items", "docs/hub/decisions"]) {
 
 // --- AGENTS.md ---------------------------------------------------------------
 const { clave } = leerConfig(readFileSync(join(FIXTURES, "docs/hub/config.yml"), "utf8"));
-const bloque = bloqueAgentes({ clave, urlMcp: URL_MCP });
+const bloque = bloqueAgentes(clave);
 const main = new RamaHub(gh, repo, principal);
 const agents = await main.leer("AGENTS.md");
 if (conBloque(agents?.contenido ?? null, bloque) !== agents?.contenido) {

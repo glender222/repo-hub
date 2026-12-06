@@ -10,6 +10,9 @@
  * agrega un commit que no es de hub-bot, y PATCH /git/refs rechaza lo que no sea avance directo.
  * `permisos` (HU-17) responde a /collaborators/:handle/permission.
  * `cuenta` son los repos que ve el usuario (GET /user/repos, paginado).
+ * HU-24: `principal` es la rama por defecto y `vacio` un repo sin commits, con las
+ * respuestas reales de GitHub; `protegidas` son ramas con reglas y `huerfanas`, ramas
+ * sin historia en común con la base.
  */
 import { createHash } from "node:crypto";
 import { http, HttpResponse } from "msw";
@@ -39,15 +42,19 @@ export type PrTrabajo = {
 
 const shaDe = (s: string) => createHash("sha1").update(s).digest("hex");
 
-export function githubFalso(owner = "glender222", repo = "pagos-app") {
-  const ramas = new Map<string, Map<string, Entrada>>([["main", new Map()]]);
+export function githubFalso(
+  owner = "glender222",
+  repo = "pagos-app",
+  { principal = "main", vacio = false }: { principal?: string; vacio?: boolean } = {},
+) {
+  const ramas = new Map<string, Map<string, Entrada>>(vacio ? [] : [[principal, new Map()]]);
   const commits: Commit[] = [];
   const interferencias = new Map<string, number>();
   const blobs = new Map<string, string>();
   const trees = new Map<string, { path: string; sha: string }[]>();
   const gitCommits = new Map<string, { tree: string; parents: string[]; message: string; author: Commit["autor"] }>();
   const protegidas = new Set<string>();
-  const prs: { number: number; head: string; base: string; title: string; html_url: string }[] = [];
+  const huerfanas = new Set<string>();
   const trabajo = new Map<string, RamaTrabajo>();
   const prsTrabajo: PrTrabajo[] = [];
   const permisos = new Map<string, string>([[owner, "admin"]]);
@@ -77,13 +84,21 @@ export function githubFalso(owner = "glender222", repo = "pagos-app") {
     fotos.set(sha, f);
   };
   const llamadas = { compare: 0, prFiles: 0 };
-  const info = { default_branch: "main", private: true, permissions: { push: true, admin: true } };
+  const info = { name: repo, default_branch: principal, private: true, permissions: { push: true, admin: true } };
   const cuenta: { full_name: string; private?: boolean; archived?: boolean; permissions?: { push: boolean } }[] = [
-    { full_name: `${owner}/${repo}` },
+    {
+      full_name: `${owner}/${repo}`,
+      get private() {
+        return info.private;
+      },
+    },
   ];
   const raiz = `https://api.github.com/repos/${owner}/${repo}`;
   const ruta = (url: string) => decodeURIComponent(new URL(url).pathname.split("/contents/")[1] ?? "");
   const rama = (n: string) => ramas.get(n);
+  /** En un repo sin commits, la Git Data API no funciona. */
+  const sinCommits = () =>
+    ramas.size === 0 ? HttpResponse.json({ message: "Git Repository is empty." }, { status: 409 }) : undefined;
 
   const poner = (r: string, contenido: string, en = "hub") => {
     if (!ramas.has(en)) ramas.set(en, new Map());
@@ -94,24 +109,28 @@ export function githubFalso(owner = "glender222", repo = "pagos-app") {
 
   const handlers = [
     http.get("https://api.github.com/user/repos", ({ request }) => {
-      const q = new URL(request.url).searchParams;
-      const n = Number(q.get("per_page") ?? 30);
-      const desde = (Number(q.get("page") ?? 1) - 1) * n;
+      const url = new URL(request.url);
+      const n = Number(url.searchParams.get("per_page") ?? 30);
+      const pagina = Number(url.searchParams.get("page") ?? 1);
+      url.searchParams.set("page", String(pagina + 1));
       return HttpResponse.json(
-        cuenta.slice(desde, desde + n).map((r) => ({
+        cuenta.slice((pagina - 1) * n, pagina * n).map((r) => ({
           private: true,
           archived: false,
           permissions: { push: true, admin: true },
           pushed_at: "2026-12-06T10:00:00Z",
           ...r,
         })),
+        // Octokit sabe que hay más páginas por este encabezado.
+        { headers: pagina * n < cuenta.length ? { link: `<${url}>; rel="next"` } : {} },
       );
     }),
 
-    http.get(raiz, () => HttpResponse.json({ name: repo, owner: { login: owner }, ...info })),
+    http.get(raiz, () => HttpResponse.json({ owner: { login: owner }, ...info })),
 
     http.get(`${raiz}/contents/*`, ({ request }) => {
       const archivos = rama(new URL(request.url).searchParams.get("ref") ?? info.default_branch);
+      if (ramas.size === 0) return HttpResponse.json({ message: "This repository is empty." }, { status: 404 });
       if (!archivos) return HttpResponse.json({ message: "No commit found for the ref" }, { status: 404 });
       const r = ruta(request.url);
       const f = archivos.get(r);
@@ -142,20 +161,23 @@ export function githubFalso(owner = "glender222", repo = "pagos-app") {
         message: string;
         content: string;
         sha?: string;
-        branch: string;
+        branch?: string;
         author: Commit["autor"];
       };
-      const archivos = rama(body.branch);
+      const en = body.branch ?? info.default_branch;
+      // El primer commit de un repo vacío crea la rama principal.
+      if (ramas.size === 0 && !body.branch) ramas.set(en, new Map());
+      const archivos = rama(en);
       if (!archivos) return HttpResponse.json({ message: "Branch not found" }, { status: 404 });
-      if (protegidas.has(body.branch)) {
+      if (protegidas.has(en)) {
         return HttpResponse.json({ message: "Changes must be made through a pull request." }, { status: 409 });
       }
-      const clave = `${body.branch}:${r}`;
+      const clave = `${en}:${r}`;
       const pendientes = interferencias.get(clave) ?? 0;
       if (pendientes > 0) {
         // Otra escritura llega primero: el archivo cambia antes que la nuestra.
         interferencias.set(clave, pendientes - 1);
-        poner(r, `${archivos.get(r)?.contenido ?? ""}\n<!-- otra escritura ${pendientes} -->`, body.branch);
+        poner(r, `${archivos.get(r)?.contenido ?? ""}\n<!-- otra escritura ${pendientes} -->`, en);
       }
       const actual = archivos.get(r);
       if (!body.sha && actual) {
@@ -165,14 +187,15 @@ export function githubFalso(owner = "glender222", repo = "pagos-app") {
         return HttpResponse.json({ message: `${r} does not match ${body.sha}` }, { status: 409 });
       }
       const contenido = Buffer.from(body.content, "base64").toString("utf8");
-      poner(r, contenido, body.branch);
-      commits.push({ rama: body.branch, ruta: r, mensaje: body.message, autor: body.author, contenido });
+      poner(r, contenido, en);
+      commits.push({ rama: en, ruta: r, mensaje: body.message, autor: body.author, contenido });
       const commit = shaDe(`commit-${commits.length}`);
-      if (body.branch === "hub") registrar(commit, body.message, body.author);
+      if (en === "hub") registrar(commit, body.message, body.author);
       return HttpResponse.json({ content: { path: r, sha: archivos.get(r)!.sha }, commit: { sha: commit } });
     }),
 
     http.post(`${raiz}/git/blobs`, async ({ request }) => {
+      if (sinCommits()) return sinCommits();
       const b = (await request.json()) as { content: string; encoding: string };
       const contenido = b.encoding === "base64" ? Buffer.from(b.content, "base64").toString("utf8") : b.content;
       const sha = shaDe(`blob ${contenido}`);
@@ -208,13 +231,7 @@ export function githubFalso(owner = "glender222", repo = "pagos-app") {
       const b = (await request.json()) as { ref: string; sha: string };
       const nombre = b.ref.replace(/^refs\/heads\//, "");
       if (ramas.has(nombre)) return HttpResponse.json({ message: "Reference already exists" }, { status: 422 });
-      const c = gitCommits.get(b.sha);
-      if (!c) {
-        // Rama desde la cabeza de otra (sha "head:<rama>"): copia sus archivos.
-        const origen = ramas.get(b.sha.replace(/^head:/, ""))!;
-        ramas.set(nombre, new Map(origen));
-        return HttpResponse.json({ ref: b.ref, object: { sha: b.sha } }, { status: 201 });
-      }
+      const c = gitCommits.get(b.sha)!;
       for (const e of trees.get(c.tree)!) poner(e.path, blobs.get(e.sha)!, nombre);
       for (const e of trees.get(c.tree)!) {
         commits.push({
@@ -231,6 +248,7 @@ export function githubFalso(owner = "glender222", repo = "pagos-app") {
     }),
 
     http.get(`${raiz}/git/ref/*`, ({ request }) => {
+      if (sinCommits()) return sinCommits();
       const nombre = decodeURIComponent(new URL(request.url).pathname.split("/git/ref/")[1]!).replace(/^heads\//, "");
       if (!ramas.has(nombre)) return HttpResponse.json({ message: "Not Found" }, { status: 404 });
       return HttpResponse.json({
@@ -268,6 +286,7 @@ export function githubFalso(owner = "glender222", repo = "pagos-app") {
 
     http.get(`${raiz}/commits`, ({ request }) => {
       const q = new URL(request.url).searchParams;
+      if (sinCommits()) return sinCommits();
       if (q.get("sha") !== "hub") return HttpResponse.json([]);
       const n = Number(q.get("per_page") ?? 30);
       const desde = (Number(q.get("page") ?? 1) - 1) * n;
@@ -295,10 +314,7 @@ export function githubFalso(owner = "glender222", repo = "pagos-app") {
       HttpResponse.json({ permission: permisos.get(String(params.handle)) ?? "none" }),
     ),
 
-    http.get(`${raiz}/pulls`, ({ request }) => {
-      const q = new URL(request.url).searchParams;
-      const head = q.get("head")?.split(":")[1];
-      if (head || q.get("state") !== "all") return HttpResponse.json(prs.filter((p) => !head || p.head === head));
+    http.get(`${raiz}/pulls`, () => {
       const orden = [...prsTrabajo].sort((a, b) => Date.parse(b.actualizado) - Date.parse(a.actualizado));
       return HttpResponse.json(
         orden.map((p) => ({
@@ -324,15 +340,26 @@ export function githubFalso(owner = "glender222", repo = "pagos-app") {
       HttpResponse.json(
         [...new Set([...ramas.keys(), ...trabajo.keys()])].map((name) => ({
           name,
+          protected: protegidas.has(name),
           commit: { sha: shaDe(`punta ${name}`) },
         })),
       ),
     ),
 
+    http.get(`${raiz}/branches/*`, ({ request }) => {
+      const name = decodeURIComponent(new URL(request.url).pathname.split("/branches/")[1]!);
+      const existe = ramas.has(name) || trabajo.has(name);
+      return existe ? HttpResponse.json({ name }) : HttpResponse.json({ message: "Branch not found" }, { status: 404 });
+    }),
+
     http.get(`${raiz}/compare/*`, ({ request }) => {
       llamadas.compare++;
       const basehead = decodeURIComponent(new URL(request.url).pathname.split("/compare/")[1]!);
-      const nombre = basehead.split("...")[1]!;
+      const [base, nombre] = basehead.split("...") as [string, string];
+      if (!ramas.has(base) && !trabajo.has(base)) return HttpResponse.json({ message: "Not Found" }, { status: 404 });
+      if (huerfanas.has(nombre)) {
+        return HttpResponse.json({ message: `No common ancestor between ${base} and ${nombre}.` }, { status: 404 });
+      }
       const t = trabajo.get(nombre);
       if (!t) return HttpResponse.json({ commits: [], files: [] });
       return HttpResponse.json({
@@ -345,17 +372,6 @@ export function githubFalso(owner = "glender222", repo = "pagos-app") {
         ],
         files: t.archivos.map((filename) => ({ filename })),
       });
-    }),
-
-    http.post(`${raiz}/pulls`, async ({ request }) => {
-      const b = (await request.json()) as { head: string; base: string; title: string };
-      const pr = {
-        number: prs.length + 1,
-        ...b,
-        html_url: `https://github.com/${owner}/${repo}/pull/${prs.length + 1}`,
-      };
-      prs.push(pr);
-      return HttpResponse.json(pr, { status: 201 });
     }),
   ];
 
@@ -385,7 +401,7 @@ export function githubFalso(owner = "glender222", repo = "pagos-app") {
     borrarRama: (nombre: string) => trabajo.delete(nombre),
     prTrabajo: (p: PrTrabajo) => prsTrabajo.push(p),
     protegidas,
-    prs,
+    huerfanas,
     handlers,
     ramas,
     info,

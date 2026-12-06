@@ -7,12 +7,11 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, useTransition, type KeyboardEvent } from "react";
 import { guardarItem } from "@/app/p/acciones";
-import { RUTAS } from "@/domain/markdown";
-import { normalizarRuta } from "@/domain/rutas";
+import { normalizarRuta, RUTAS } from "@/domain/rutas";
 import type { Item, TipoItem } from "@/domain/schemas";
 import { solapamientosPlan } from "@/domain/solapamiento";
 import { Icono } from "../icono";
-import { BOTON_PRIMARIO, BOTON_SECUNDARIO } from "../ui";
+import { AlertaError, BOTON_PRIMARIO, BOTON_SECUNDARIO } from "../ui";
 import type { Editor } from "./tipos";
 
 const TIPOS: TipoItem[] = ["feature", "bug", "refactor", "chore"];
@@ -320,14 +319,7 @@ export function ModalItem({
             </div>
           )}
 
-          {error && (
-            <p
-              role="alert"
-              className="rounded-md border border-danger/40 bg-danger/10 px-md py-sm text-body-md text-danger"
-            >
-              {error}
-            </p>
-          )}
+          {error && <AlertaError>{error}</AlertaError>}
 
           <div className="flex flex-wrap items-center justify-between gap-md border-t border-border pt-sm">
             <p className="text-label-sm text-text-muted">

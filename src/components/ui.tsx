@@ -72,6 +72,38 @@ export function Avatar({ miembro, fondo = "bg-surface-raised" }: { miembro: Miem
   );
 }
 
+/** Texto en el que lo que viene del repo va entre `comillas invertidas`: se muestra en mono. */
+export function TextoRepo({ children }: { children: string }) {
+  return children.split("`").map((t, i) =>
+    i % 2 ? (
+      <span key={i} className="font-mono text-mono-sm wrap-anywhere text-text">
+        {t}
+      </span>
+    ) : (
+      t
+    ),
+  );
+}
+
+/** Error de un formulario entero, encima de sus botones. */
+export function AlertaError({ children }: { children: string }) {
+  return (
+    <p role="alert" className="rounded-md border border-danger/40 bg-danger/10 px-md py-sm text-body-md text-danger">
+      <TextoRepo>{children}</TextoRepo>
+    </p>
+  );
+}
+
+/** Error al lado de un control. */
+export function MensajeError({ error, className = "" }: { error: string | null; className?: string }) {
+  if (!error) return null;
+  return (
+    <span role="alert" className={`text-label-sm text-danger ${className}`}>
+      <TextoRepo>{error}</TextoRepo>
+    </span>
+  );
+}
+
 export function Mono({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <span className={`font-mono text-mono-sm ${className}`}>{children}</span>;
 }

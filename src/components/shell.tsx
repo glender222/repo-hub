@@ -4,7 +4,7 @@ import { plural, type Proyecto } from "@/domain/vista";
 import { Icono } from "./icono";
 import { LinkGithub } from "./ui";
 
-type Seccion = "tablero" | "equipo" | "sin-vincular" | "onboarding" | "ajustes";
+export type Seccion = "tablero" | "equipo" | "sin-vincular" | "onboarding" | "ajustes";
 
 const NAV: { id: Seccion; texto: string; icono: string }[] = [
   { id: "tablero", texto: "Tablero", icono: "view_kanban" },
@@ -19,12 +19,15 @@ export function Shell({
   proyecto,
   base,
   activa,
+  selector,
   aviso,
   children,
 }: {
   proyecto: Proyecto;
   base: string;
   activa: Seccion;
+  /** Sin selector (la demo) se muestra solo el nombre del proyecto. */
+  selector?: ReactNode;
   aviso?: ReactNode;
   children: ReactNode;
 }) {
@@ -32,7 +35,7 @@ export function Shell({
   const agentes = datos.miembros.filter((m) => m.agente).length;
   return (
     <div className="flex min-h-screen w-full bg-background text-text">
-      <aside className="flex min-h-screen w-64 shrink-0 flex-col justify-between gap-lg border-r border-border bg-surface p-md">
+      <aside className="sticky top-0 flex h-screen w-64 shrink-0 flex-col justify-between gap-lg overflow-y-auto border-r border-border bg-surface p-md">
         <div className="flex flex-col gap-lg">
           <div className="flex flex-col gap-md">
             <Link href={base} className="flex items-center gap-sm px-xs">
@@ -40,9 +43,11 @@ export function Shell({
               <span className="font-headline text-headline-md">Repo Hub</span>
             </Link>
             <div className="flex items-stretch gap-xs">
-              <div className="flex min-w-0 flex-1 items-center rounded-md border border-border bg-surface-raised px-sm py-sm">
-                <span className="truncate font-mono text-mono-sm">{datos.nombre}</span>
-              </div>
+              {selector ?? (
+                <div className="flex min-w-0 flex-1 items-center rounded-md border border-border bg-surface-raised px-sm py-sm">
+                  <span className="truncate font-mono text-mono-sm">{datos.nombre}</span>
+                </div>
+              )}
               <LinkGithub
                 href={proyecto.enlaces.repo}
                 className="shrink-0 rounded-md border border-border bg-surface-raised px-sm text-label-sm transition-colors hover:border-text-muted"

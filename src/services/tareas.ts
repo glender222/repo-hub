@@ -2,7 +2,8 @@
 import "server-only";
 import { mensajeCommit } from "@/adapters/github/rama-hub";
 import { HubError } from "@/domain/errores";
-import { escribirItem, leerItem, RUTAS } from "@/domain/markdown";
+import { escribirItem, leerItem } from "@/domain/markdown";
+import { RUTAS } from "@/domain/rutas";
 import { actualizarTarea, agregarTarea, liberarTarea, tomarTarea } from "@/domain/operaciones";
 import type { Item } from "@/domain/schemas";
 import { parsear, registrarActividad, type Contexto } from "./contexto";

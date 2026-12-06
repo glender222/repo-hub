@@ -218,6 +218,20 @@ describe.runIf(process.env.TEST_DATABASE)("MCP (integración)", () => {
     ]);
   });
 
+  it("HU-24: si el proyecto nunca se pudo sincronizar lo dice, en vez de mostrar un plan vacío", async () => {
+    gh.poner("docs/hub/config.yml", "clave: PAY\nrama_base: develop\n");
+    await getDb().execute(sql`update proyectos set ultima_sync = null`);
+    for (const [tool, args] of [
+      ["list_items", {}],
+      ["get_item", { id: "PAY-1" }],
+      ["check_overlap", { paths: ["src/a.ts"] }],
+    ] as const) {
+      const r = await call(tool, args);
+      expect(r).toMatchObject({ isError: true, structuredContent: { code: "CONFLICT" } });
+      expect(r.structuredContent.message).toContain("La rama base `develop` no existe");
+    }
+  });
+
   it("link_branch: vincula y da ALREADY_LINKED si ya es de otro ítem", async () => {
     await call("create_item", { titulo: "A", tipo: "feature", modulos: ["src/a"] });
     await call("create_item", { titulo: "B", tipo: "feature", modulos: ["src/b"] });

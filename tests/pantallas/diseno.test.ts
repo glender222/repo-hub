@@ -46,10 +46,12 @@ describe("fuera de un proyecto", () => {
     expect(accionesPrimarias(await abrir("/"))).toEqual(["Entrar con GitHub"]);
   });
 
-  it("Nuevo proyecto, antes y después de dar acceso a los repos", async () => {
+  it("Nuevo proyecto: dar acceso a los repos, elegir uno y conectarlo", async () => {
     expect(accionesPrimarias(await abrir("/nuevo", owner))).toEqual(["Dar acceso a mis repositorios"]);
     const conAcceso = { ...owner, repoToken: tokenCifrado() };
-    expect(accionesPrimarias(await abrir("/nuevo", conAcceso))).toEqual(["Crear proyecto"]);
+    expect(accionesPrimarias(await abrir("/nuevo", conAcceso))).toEqual([]);
+    const elegido = await abrir("/nuevo?repo=glender222/api-legado", conAcceso);
+    expect(accionesPrimarias(elegido)).toEqual(["Crear proyecto"]);
   });
 
   it("Aceptar invitación, sin sesión y con una cuenta que no es miembro", async () => {

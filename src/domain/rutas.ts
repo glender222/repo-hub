@@ -2,6 +2,15 @@
  * Rutas y módulos (sin dependencias: se usa también en el cliente).
  */
 
+/** Archivos de la rama hub. */
+export const RUTAS = {
+  config: "docs/hub/config.yml",
+  items: "docs/hub/items",
+  decisiones: "docs/hub/decisions",
+  item: (id: string) => `docs/hub/items/${id}.md`,
+  decision: (id: string) => `docs/hub/decisions/${id}.md`,
+} as const;
+
 /** Quita "./" inicial y barras sobrantes: "./src/x/" → "src/x". */
 export function normalizarRuta(ruta: string): string {
   return ruta

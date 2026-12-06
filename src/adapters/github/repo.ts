@@ -1,10 +1,13 @@
 /**
  * HU-08: ramas y PRs del repo con sus archivos cambiados respecto de la rama base.
  * Una fila por rama; si tiene PR, el PR va adentro. Un PR cuya rama ya se borró
- * (mergeado) también es una fila, con los archivos del PR.
+ * (mergeado) también es una fila, con los archivos del PR. Las ramas sin historia en
+ * común con la base (un gh-pages, por ejemplo) no se pueden comparar y se saltan.
  */
 import type { Octokit } from "@octokit/rest";
+import { HubError } from "@/domain/errores";
 import type { Rama } from "@/domain/vista";
+import { estadoHttp } from "../errores";
 import { RAMA_HUB, type Repo } from "./rama-hub";
 
 const DIA = 24 * 60 * 60 * 1000;
@@ -54,6 +57,13 @@ export async function leerRamas(octokit: Octokit, repo: Repo, o: OpcionesLectura
     ),
   ]);
 
+  if (!ramasGh.some((b) => b.name === o.base)) {
+    throw new HubError(
+      "VALIDATION",
+      `La rama base \`${o.base}\` no existe en \`${repo.owner}/${repo.repo}\`. El owner puede elegir otra en Ajustes.`,
+    );
+  }
+
   const prs = prsGh.filter(
     (p) =>
       p.head.repo?.full_name === `${repo.owner}/${repo.repo}` &&
@@ -73,11 +83,16 @@ export async function leerRamas(octokit: Octokit, repo: Repo, o: OpcionesLectura
   const candidatas = ramasGh.filter((b) => b.name !== o.base && b.name !== RAMA_HUB);
   const desdeRamas = await enParalelo(candidatas, 8, async (b): Promise<Rama | null> => {
     const pr = prDe.get(b.name);
-    const { data } = await octokit.repos.compareCommitsWithBasehead({
-      ...repo,
-      basehead: `${o.base}...${b.name}`,
-      per_page: 100,
-    });
+    const data = await octokit.repos
+      .compareCommitsWithBasehead({ ...repo, basehead: `${o.base}...${b.name}`, per_page: 100 })
+      .then(
+        (r) => r.data,
+        (e) => {
+          if (estadoHttp(e) === 404) return null; // sin historia en común, o se borró entretanto
+          throw e;
+        },
+      );
+    if (!data) return null;
     const ultimo = (data.commits.at(-1) as CommitGh | undefined) ?? null;
     if (!ultimo && !pr) return null; // rama sin trabajo propio
     const fecha = ultimo ? fechaDe(ultimo) : pr!.updated_at;

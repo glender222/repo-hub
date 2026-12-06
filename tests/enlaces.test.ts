@@ -20,6 +20,9 @@ describe("URLs de GitHub", () => {
     ["decisión", gh.decision("DEC-3"), `${R}/blob/hub/docs/hub/decisions/DEC-3.md?plain=1`],
     ["tarea", gh.tarea("PAY-12", { desde: 11, hasta: 15 }), `${R}/blob/hub/docs/hub/items/PAY-12.md?plain=1#L11-L15`],
     ["tarea sin líneas", gh.tarea("PAY-12"), gh.item("PAY-12")],
+    ["archivo de otra rama", gh.archivoEn("main", "AGENTS.md"), `${R}/blob/main/AGENTS.md`],
+    ["editar un archivo", gh.editar("release/1.0", "AGENTS.md", true), `${R}/edit/release/1.0/AGENTS.md`],
+    ["archivo nuevo", gh.editar("release/1.0", "AGENTS.md", false), `${R}/new/release/1.0?filename=AGENTS.md`],
   ])("%s", (_, url, esperada) => {
     expect(url).toBe(esperada);
   });

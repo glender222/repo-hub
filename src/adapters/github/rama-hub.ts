@@ -10,6 +10,7 @@
 import type { Octokit } from "@octokit/rest";
 import { HubError } from "@/domain/errores";
 import { HUB_BOT, type Actor } from "@/domain/schemas";
+import { estadoHttp, motivoGithub } from "../errores";
 import { octokitCon } from "./cliente";
 
 export const RAMA_HUB = "hub";
@@ -25,15 +26,11 @@ export class YaExiste extends Error {
   }
 }
 
-/** El sha no coincide: alguien escribió el archivo entretanto. */
+/** El sha no coincide (alguien escribió el archivo entretanto) o una regla de la rama no deja escribir. */
 class ShaDesactualizado extends Error {}
 
 export function mensajeCommit(accion: string, objetivo: string, actor: Actor): string {
   return `${accion} ${objetivo}\n\nActor: ${actor.miembro} via ${actor.via}`;
-}
-
-function estado(e: unknown): number | undefined {
-  return typeof e === "object" && e !== null && "status" in e ? Number((e as { status: unknown }).status) : undefined;
 }
 
 export class RamaHub {
@@ -54,7 +51,7 @@ export class RamaHub {
       if (Array.isArray(r.data) || d.type !== "file") throw new HubError("VALIDATION", `${ruta} no es un archivo`);
       return { ruta, sha: d.sha, contenido: Buffer.from(d.content ?? "", "base64").toString("utf8") };
     } catch (e) {
-      if (estado(e) === 404) return null;
+      if (estadoHttp(e) === 404) return null;
       throw e;
     }
   }
@@ -66,7 +63,7 @@ export class RamaHub {
       if (!Array.isArray(r.data)) return [];
       return r.data.filter((x) => x.type === "file").map((x) => ({ nombre: x.name, ruta: x.path, sha: x.sha }));
     } catch (e) {
-      if (estado(e) === 404) return [];
+      if (estadoHttp(e) === 404) return [];
       throw e;
     }
   }
@@ -89,11 +86,11 @@ export class RamaHub {
       });
       return { commit: r.data.commit.sha!, sha: r.data.content!.sha! };
     } catch (e) {
-      const s = estado(e);
-      if (s === 409) throw new ShaDesactualizado();
+      const s = estadoHttp(e);
+      if (s === 409) throw new ShaDesactualizado(motivoGithub(e) ?? undefined);
       // GitHub responde 422 "sha wasn't supplied" si se crea un archivo que ya existe,
       // y 422/409 si el sha que mandamos ya no es el actual.
-      if (s === 422) throw p.sha ? new ShaDesactualizado() : new YaExiste(p.ruta);
+      if (s === 422) throw p.sha ? new ShaDesactualizado(motivoGithub(e) ?? undefined) : new YaExiste(p.ruta);
       throw e;
     }
   }
@@ -104,6 +101,7 @@ export class RamaHub {
    * nuevo contenido; puede lanzar HubError para cortar (NOT_FOUND, VALIDATION...).
    */
   async actualizar(ruta: string, mensaje: string, transformar: (actual: Archivo | null) => string | Promise<string>) {
+    let motivo = "";
     for (let intento = 1; intento <= MAX_INTENTOS; intento++) {
       const actual = await this.leer(ruta);
       const contenido = await transformar(actual);
@@ -111,11 +109,14 @@ export class RamaHub {
         return { ...(await this.escribir({ ruta, contenido, sha: actual?.sha ?? null, mensaje })), contenido };
       } catch (e) {
         if (!(e instanceof ShaDesactualizado || e instanceof YaExiste)) throw e;
+        motivo = e.message;
       }
     }
-    throw new HubError("CONFLICT", `${ruta} cambió mientras se escribía; se agotaron los ${MAX_INTENTOS} reintentos`, {
-      ruta,
-    });
+    throw new HubError(
+      "CONFLICT",
+      `GitHub no aceptó el cambio en ${ruta} después de ${MAX_INTENTOS} intentos: ${motivo.replace(/\.?$/, ".")}`,
+      { ruta },
+    );
   }
 
   /** Archivos (ruta → blob y modo) de un commit. */
@@ -178,7 +179,7 @@ export class RamaHub {
         await this.octokit.git.updateRef({ ...this.repo, ref: `heads/${this.rama}`, sha: nuevo.sha, force: false });
         return nuevo.sha;
       } catch (e) {
-        if (estado(e) !== 422) throw e; // 422: la rama avanzó entretanto, se rehace sobre la cabeza nueva
+        if (estadoHttp(e) !== 422) throw e; // 422: la rama avanzó entretanto, se rehace sobre la cabeza nueva
       }
     }
     throw new HubError("CONFLICT", `La rama ${this.rama} cambió mientras se revertía; prueba de nuevo`);

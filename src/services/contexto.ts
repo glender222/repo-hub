@@ -9,7 +9,8 @@ import { getDb } from "@/adapters/db/client";
 import { actividad, membresias, miembros } from "@/adapters/db/schema";
 import type { RamaHub } from "@/adapters/github/rama-hub";
 import { HubError } from "@/domain/errores";
-import { ArchivoInvalido, leerItem, RUTAS } from "@/domain/markdown";
+import { ArchivoInvalido, leerItem } from "@/domain/markdown";
+import { RUTAS } from "@/domain/rutas";
 import type { Actor, Item } from "@/domain/schemas";
 import { proyectoDelMiembro, ramaHubDe } from "./lectura";
 

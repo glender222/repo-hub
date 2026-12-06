@@ -1,34 +1,80 @@
 /**
- * HU-02: preparar un repo para Repo Hub.
+ * Preparar un repo para Repo Hub (HU-02, HU-24).
+ * - `infoRepo` lo revisa sin escribir nada.
+ * - Repo vacío: el primer commit es AGENTS.md (la Git Data API no funciona sin commits).
  * - Rama `hub` huérfana (commit sin padres) con docs/hub/config.yml, hecha con la
  *   Git Data API. Si ya existe, se reutiliza tal cual (crear el proyecto es idempotente).
- * - Bloque de Repo Hub en AGENTS.md de la rama principal, entre marcadores.
+ * - Bloque de Repo Hub en AGENTS.md de la rama principal, entre marcadores. Si la rama
+ *   está protegida no se escribe nada: se devuelve el bloque para pegarlo a mano.
  */
 import type { Octokit } from "@octokit/rest";
 import { bloqueAgentes, conBloque } from "@/domain/agents-md";
+import type { ResultadoAgents, Revision } from "@/domain/conexion";
+import { enlacesGithub } from "@/domain/enlaces";
 import { HubError } from "@/domain/errores";
-import { escribirConfig, leerConfig, RUTAS } from "@/domain/markdown";
+import { ArchivoInvalido, escribirConfig, leerConfig } from "@/domain/markdown";
+import { RUTAS } from "@/domain/rutas";
 import { HUB_BOT, type Actor, type Config } from "@/domain/schemas";
+import { estadoHttp, explicar } from "../errores";
 import { mensajeCommit, RAMA_HUB, RamaHub, type Repo } from "./rama-hub";
 
-function estado(e: unknown): number | undefined {
-  return typeof e === "object" && e !== null && "status" in e ? Number((e as { status: unknown }).status) : undefined;
-}
+const AGENTS_MD = "AGENTS.md";
+const base64 = (texto: string) => Buffer.from(texto, "utf8").toString("base64");
 
-export type InfoRepo = { ramaPrincipal: string; puedeEscribir: boolean; privado: boolean };
+export type InfoRepo = Omit<Revision, "proyecto">;
 
 export async function infoRepo(octokit: Octokit, repo: Repo): Promise<InfoRepo> {
+  const [{ data }, ramasGh] = await Promise.all([
+    octokit.repos.get(repo),
+    octokit.paginate(octokit.repos.listBranches, { ...repo, per_page: 100 }),
+  ]).catch((e) => {
+    if (estadoHttp(e) !== 404) throw e;
+    throw new HubError("NOT_FOUND", `No existe \`${repo.owner}/${repo.repo}\` o no tienes acceso`);
+  });
+  const principal = ramasGh.find((b) => b.name === data.default_branch);
+  const tieneHub = ramasGh.some((b) => b.name === RAMA_HUB);
+  const config = tieneHub ? await configDeHub(octokit, repo) : null;
+  const agents = config && principal ? await new RamaHub(octokit, repo, principal.name).leer(AGENTS_MD) : null;
+  return {
+    // Nombres canónicos de GitHub: respetan las mayúsculas y siguen un cambio de nombre.
+    owner: data.owner.login,
+    nombre: data.name,
+    privado: data.private,
+    puedeEscribir: Boolean(data.permissions?.push || data.permissions?.admin),
+    principal: data.default_branch,
+    protegida: principal?.protected ?? false,
+    ramas: ramasGh
+      .map((b) => b.name)
+      .filter((n) => n !== RAMA_HUB)
+      .sort((a, b) => Number(b === data.default_branch) - Number(a === data.default_branch)),
+    hub: config ? { clave: config.clave, ramaBase: config.rama_base } : tieneHub ? "ajena" : null,
+    agentsAlDia: Boolean(
+      config && agents && conBloque(agents.contenido, bloqueAgentes(config.clave)) === agents.contenido,
+    ),
+  };
+}
+
+/** Config de la rama hub, o null si no tiene una válida (no existe o no es de Repo Hub). */
+async function configDeHub(octokit: Octokit, repo: Repo): Promise<Config | null> {
+  const a = await new RamaHub(octokit, repo).leer(RUTAS.config);
   try {
-    const { data } = await octokit.repos.get(repo);
-    return {
-      ramaPrincipal: data.default_branch,
-      puedeEscribir: Boolean(data.permissions?.push || data.permissions?.admin),
-      privado: data.private,
-    };
+    return a && leerConfig(a.contenido);
   } catch (e) {
-    if (estado(e) === 404) throw new HubError("NOT_FOUND", `No existe ${repo.owner}/${repo.repo} o no tienes acceso`);
+    if (e instanceof ArchivoInvalido) return null;
     throw e;
   }
+}
+
+/** Primer commit de un repo vacío. Sin `branch`, GitHub crea su rama principal. */
+export async function iniciarRepo(octokit: Octokit, repo: Repo, p: { clave: string; actor: Actor }) {
+  await octokit.repos.createOrUpdateFileContents({
+    ...repo,
+    path: AGENTS_MD,
+    message: mensajeCommit("setup_agents_md", p.clave, p.actor),
+    content: base64(conBloque(null, bloqueAgentes(p.clave))),
+    author: HUB_BOT,
+    committer: HUB_BOT,
+  });
 }
 
 /** Crea la rama hub huérfana, o devuelve la config que ya tiene. */
@@ -38,16 +84,12 @@ export async function asegurarRamaHub(
   config: Config,
   actor: Actor,
 ): Promise<{ creada: boolean; config: Config }> {
-  const hub = new RamaHub(octokit, repo);
-  const existente = await hub.leer(RUTAS.config).catch((e) => {
-    if (estado(e) === 404) return null;
-    throw e;
-  });
-  if (existente) return { creada: false, config: leerConfig(existente.contenido) };
+  const existente = await configDeHub(octokit, repo);
+  if (existente) return { creada: false, config: existente };
 
   const { data: blob } = await octokit.git.createBlob({
     ...repo,
-    content: Buffer.from(escribirConfig(config), "utf8").toString("base64"),
+    content: base64(escribirConfig(config)),
     encoding: "base64",
   });
   const { data: tree } = await octokit.git.createTree({
@@ -65,66 +107,40 @@ export async function asegurarRamaHub(
   try {
     await octokit.git.createRef({ ...repo, ref: `refs/heads/${RAMA_HUB}`, sha: commit.sha });
   } catch (e) {
-    // Otra petición la creó entretanto: usamos la que quedó.
-    if (estado(e) !== 422) throw e;
-    const actual = await hub.leer(RUTAS.config);
-    if (!actual) throw new HubError("CONFLICT", "La rama hub existe pero no tiene docs/hub/config.yml");
-    return { creada: false, config: leerConfig(actual.contenido) };
+    // 422: otra petición la creó entretanto y usamos la que quedó, o una regla no deja crearla.
+    const actual = estadoHttp(e) === 422 ? await configDeHub(octokit, repo) : null;
+    if (!actual) throw e;
+    return { creada: false, config: actual };
   }
   return { creada: true, config };
 }
 
-export const RAMA_AGENTS_MD = "repo-hub/agents-md";
-
-export type ResultadoAgentsMd =
-  { modo: "sin_cambios" } | { modo: "commit" } | { modo: "pr"; url: string } | { modo: "fallo"; motivo: string };
-
 /**
- * Inserta o actualiza el bloque de Repo Hub en AGENTS.md de la rama principal
- * (no escribe si ya está al día). Si la rama está protegida, abre un PR desde
- * `repo-hub/agents-md`. Nunca hace fallar la creación del proyecto.
+ * Pone al día el bloque de Repo Hub en AGENTS.md de la rama principal, sin tocar el
+ * resto. Nunca hace fallar la conexión: si no se puede escribir, queda para pegarlo a mano.
  */
 export async function asegurarAgentsMd(
   octokit: Octokit,
   repo: Repo,
-  rama: string,
-  p: { clave: string; urlMcp: string; actor: Actor },
-): Promise<ResultadoAgentsMd> {
-  const bloque = bloqueAgentes(p);
-  const mensaje = mensajeCommit("setup_agents_md", p.clave, p.actor);
-  const principal = new RamaHub(octokit, repo, rama);
+  p: { rama: string; protegida: boolean; clave: string; actor: Actor },
+): Promise<ResultadoAgents> {
+  const bloque = bloqueAgentes(p.clave);
+  const principal = new RamaHub(octokit, repo, p.rama);
+  let existe = false;
+  const manual = (motivo: string | null): ResultadoAgents => {
+    const gh = enlacesGithub({ owner: repo.owner, nombre: repo.repo });
+    return { modo: "manual", motivo, bloque, url: gh.editar(p.rama, AGENTS_MD, existe) };
+  };
   try {
-    const actual = await principal.leer("AGENTS.md");
-    if (actual && conBloque(actual.contenido, bloque) === actual.contenido) return { modo: "sin_cambios" };
-    await principal.actualizar("AGENTS.md", mensaje, (a) => conBloque(a?.contenido ?? null, bloque));
-    return { modo: "commit" };
+    const actual = await principal.leer(AGENTS_MD);
+    existe = actual !== null;
+    if (actual && conBloque(actual.contenido, bloque) === actual.contenido) return { modo: "al_dia" };
+    if (p.protegida) return manual(null);
+    await principal.actualizar(AGENTS_MD, mensajeCommit("setup_agents_md", p.clave, p.actor), (a) =>
+      conBloque(a?.contenido ?? null, bloque),
+    );
+    return { modo: "escrito" };
   } catch (e) {
-    if (e instanceof HubError && e.code !== "CONFLICT") throw e;
-    try {
-      return { modo: "pr", url: await abrirPrAgentsMd(octokit, repo, rama, bloque, mensaje) };
-    } catch (e2) {
-      return { modo: "fallo", motivo: e2 instanceof Error ? e2.message : String(e2) };
-    }
+    return manual(explicar(e));
   }
-}
-
-async function abrirPrAgentsMd(octokit: Octokit, repo: Repo, base: string, bloque: string, mensaje: string) {
-  const { data: ref } = await octokit.git.getRef({ ...repo, ref: `heads/${base}` });
-  try {
-    await octokit.git.createRef({ ...repo, ref: `refs/heads/${RAMA_AGENTS_MD}`, sha: ref.object.sha });
-  } catch (e) {
-    if (estado(e) !== 422) throw e; // ya existía: se reutiliza
-  }
-  const rama = new RamaHub(octokit, repo, RAMA_AGENTS_MD);
-  await rama.actualizar("AGENTS.md", mensaje, (a) => conBloque(a?.contenido ?? null, bloque));
-  const abiertos = await octokit.pulls.list({ ...repo, head: `${repo.owner}:${RAMA_AGENTS_MD}`, state: "open" });
-  if (abiertos.data[0]) return abiertos.data[0].html_url;
-  const { data: pr } = await octokit.pulls.create({
-    ...repo,
-    head: RAMA_AGENTS_MD,
-    base,
-    title: "Repo Hub: instrucciones para agentes en AGENTS.md",
-    body: "La rama principal está protegida, así que Repo Hub propone el bloque de AGENTS.md por PR. Solo agrega lo que está entre los marcadores `repo-hub:start` y `repo-hub:end`.",
-  });
-  return pr.html_url;
 }

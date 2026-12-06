@@ -136,6 +136,22 @@ describe("leerRamas", () => {
     expect((await leer())[0]!.autor).toBe("Clara M");
   });
 
+  it("se salta una rama sin historia en común con la base y lee las demás (HU-24)", async () => {
+    gh.ramaTrabajo("feat/PAY-12-api", { autor: "ana", archivos: ["src/payments/yape.ts"], fecha: hace(1) });
+    gh.ramaTrabajo("gh-pages", { autor: "ana", archivos: ["index.html"], fecha: hace(1) });
+    gh.huerfanas.add("gh-pages");
+    expect((await leer()).map((r) => r.nombre)).toEqual(["feat/PAY-12-api"]);
+  });
+
+  it("si la rama base no existe lo dice, antes de comparar (HU-24)", async () => {
+    gh.ramaTrabajo("feat/PAY-12-api", { autor: "ana", archivos: ["src/payments/yape.ts"], fecha: hace(1) });
+    await expect(leerRamas(octokit, REPO, { base: "develop", diasActividad: 30, ahora: AHORA })).rejects.toMatchObject({
+      code: "VALIDATION",
+      message: "La rama base `develop` no existe en `glender222/pagos-app`. El owner puede elegir otra en Ajustes.",
+    });
+    expect(gh.llamadas.compare).toBe(0);
+  });
+
   it("una rama sin commits propios y sin PR no aparece", async () => {
     gh.poner("README.md", "x", "copia-de-main");
     expect(await leer()).toEqual([]);

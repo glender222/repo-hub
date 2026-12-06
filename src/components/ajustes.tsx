@@ -1,6 +1,6 @@
 /** Ajustes del proyecto (pantalla de Stitch): plan, proyecto, equipo, mi agente (HU-13) y sincronización. */
 import type { ReactNode } from "react";
-import { RUTAS } from "@/domain/markdown";
+import { RUTAS } from "@/domain/rutas";
 import { enElLimite, LIMITES_GRATIS, type Plan } from "@/domain/planes";
 import { plural, type Proyecto } from "@/domain/vista";
 import { FormConfig, MiAgente, type TokenVista } from "./editor/ajustes";
@@ -166,6 +166,7 @@ export function Ajustes({
           <FormConfig
             editor={editor}
             inicial={{
+              rama_base: datos.config.rama_base,
               ramas_ignoradas: datos.config.ramas_ignoradas,
               archivos_ignorados: datos.config.archivos_ignorados,
               dias_actividad: datos.config.dias_actividad,

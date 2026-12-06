@@ -6,18 +6,18 @@ export const URL_MCP = "https://repo-hub.glendervargas.me/api/mcp";
 export const INICIO = "<!-- repo-hub:start -->";
 export const FIN = "<!-- repo-hub:end -->";
 
-export function bloqueAgentes(p: { clave: string; urlMcp: string }): string {
+export function bloqueAgentes(clave: string): string {
   return [
     INICIO,
     "## Repo Hub",
     "",
-    `Este repo coordina su trabajo con Repo Hub (clave **${p.clave}**). Antes de escribir código:`,
+    `Este repo coordina su trabajo con Repo Hub (clave **${clave}**). Antes de escribir código:`,
     "",
-    `1. Conecta el MCP de Repo Hub: \`${p.urlMcp}\`.`,
+    `1. Conecta el MCP de Repo Hub: \`${URL_MCP}\`.`,
     "2. Mira en qué se está trabajando con `list_items` y lee tu ítem con `get_item`.",
     "3. Toma tu tarea con `claim_task`.",
     "4. Crea la rama con el nombre que `get_item` da en `rama_sugerida` " +
-      `(por ejemplo \`feat/${p.clave}-12-T3-webhook\`). Así queda vinculada sola a la tarea.`,
+      `(por ejemplo \`feat/${clave}-12-T3-webhook\`). Así queda vinculada sola a la tarea.`,
     "5. Pasa a `check_overlap` las rutas que vas a cambiar. Si devuelve un cruce, avisa antes de seguir.",
     "",
     "Mientras trabajas, registra las decisiones de diseño con `record_decision`. " +

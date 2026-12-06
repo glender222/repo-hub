@@ -38,6 +38,8 @@ async function proyectoDe(ctx: Contexto) {
     .where(eq(proyectos.id, ctx.proyectoId));
   const c = p && (await cargarProyecto(p.owner, p.repo, { id: ctx.miembroId, handle: ctx.actor.miembro }));
   if (!c) throw new HubError("UNAUTHORIZED", "Ya no perteneces a este proyecto");
+  // Un plan vacío le diría al agente que nadie está trabajando en nada.
+  if (c.errorSync) throw new HubError("CONFLICT", `El proyecto todavía no se pudo sincronizar. ${c.errorSync}`);
   return c.proyecto;
 }
 

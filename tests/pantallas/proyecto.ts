@@ -8,8 +8,8 @@ import { registrarIngreso } from "@/services/miembros";
 import { crearProyecto } from "@/services/proyectos";
 import { sincronizar } from "@/services/sincronizacion";
 import { claimTask } from "@/services/tareas";
-import { githubFalso } from "../github-falso";
 import { server, tokenCifrado } from "./navegador";
+import { reposDePrueba } from "./repos";
 
 export const REPO = "https://github.com/glender222/pagos-app";
 
@@ -20,8 +20,8 @@ export const REPO = "https://github.com/glender222/pagos-app";
  */
 export async function proyectoReal() {
   await getDb().execute(sql`truncate miembros, proyectos restart identity cascade`);
-  const gh = githubFalso();
-  server.use(...gh.handlers);
+  const { pagos: gh, handlers } = reposDePrueba();
+  server.use(...handlers);
   const owner = await registrarIngreso({ githubId: 1, handle: "glender222", nombre: "Glender", avatarUrl: null });
   await crearProyecto({
     miembro: owner,

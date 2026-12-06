@@ -5,7 +5,7 @@ import { resolverExterna } from "@/app/p/acciones";
 import { enlacesGithub } from "@/domain/enlaces";
 import type { ExternaVista } from "@/services/lectura";
 import { Icono } from "../icono";
-import { BOTON_SECUNDARIO, LinkGithub } from "../ui";
+import { BOTON_SECUNDARIO, LinkGithub, MensajeError } from "../ui";
 import { useAccion } from "./accion";
 import type { Editor } from "./tipos";
 
@@ -39,11 +39,7 @@ export function AvisoExterna({ externa: e, editor }: { externa: ExternaVista; ed
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-sm">
-        {error && (
-          <span role="alert" className="max-w-[20rem] text-label-sm text-danger">
-            {error}
-          </span>
-        )}
+        <MensajeError error={error} className="max-w-[20rem]" />
         {editor.esOwner && (
           <>
             {e.cumple && (

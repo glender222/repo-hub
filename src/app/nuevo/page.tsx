@@ -1,36 +1,33 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { auth, signOut, tokenRepoCifrado } from "@/auth";
+import { auth, tokenRepoCifrado } from "@/auth";
 import { Icono, LogoGithub } from "@/components/icono";
-import { ultimoProyecto } from "@/services/miembros";
+import { BOTON_PRIMARIO } from "@/components/ui";
 import { enElLimite } from "@/domain/planes";
+import { getEnv } from "@/env";
+import { ultimoProyecto } from "@/services/miembros";
 import { proyectosGratisDe } from "@/services/planes";
-import { reposDisponibles, type RepoDisponible } from "@/services/proyectos";
-import { pedirAccesoARepos } from "./acciones";
-import { FormularioNuevo } from "./formulario";
+import { reposDisponibles } from "@/services/proyectos";
+import { salir } from "../acciones";
+import { pedirAccesoARepos, revisar } from "./acciones";
+import { Titulo, NuevoProyecto } from "./formulario";
 
 export const metadata: Metadata = { title: "Nuevo proyecto — Repo Hub" };
 
-/** HU-02: Nuevo proyecto (pantalla "Nuevo proyecto" de Stitch). */
-export default async function NuevoProyecto() {
+/** Conectar un repo (HU-02, HU-24). `?repo=dueño/nombre` lo trae elegido. */
+export default async function PaginaNuevo({ searchParams }: PageProps<"/nuevo">) {
   const sesion = await auth();
   if (!sesion?.user?.miembroId) redirect("/");
-  const hayProyectos = Boolean(await ultimoProyecto(sesion.user.miembroId));
-
-  const sinCupo = enElLimite("gratis", "proyectos", await proyectosGratisDe(sesion.user.miembroId));
-
+  const { repo } = await searchParams;
   const token = await tokenRepoCifrado();
-  let repos: RepoDisponible[] | null = null;
-  if (token) {
+  const [ultimo, gratis, repos, revisado] = await Promise.all([
+    ultimoProyecto(sesion.user.miembroId),
+    proyectosGratisDe(sesion.user.miembroId),
     // Si el token se revocó en GitHub, se vuelve a pedir el acceso.
-    repos = await reposDisponibles(token).catch(() => null);
-  }
-
-  async function salir() {
-    "use server";
-    await signOut({ redirectTo: "/" });
-  }
+    token ? reposDisponibles(token).catch(() => null) : null,
+    token && typeof repo === "string" ? revisar(repo) : null,
+  ]);
 
   return (
     <div className="flex min-h-screen w-full flex-col">
@@ -41,7 +38,7 @@ export default async function NuevoProyecto() {
         </Link>
         <div className="flex items-center gap-md">
           <span className="font-mono text-mono-sm text-text-muted">@{sesion.user.handle}</span>
-          <form action={salir}>
+          <form action={salir} className="flex">
             <button type="submit" className="text-label-sm text-text-muted hover:text-text">
               Salir
             </button>
@@ -50,7 +47,7 @@ export default async function NuevoProyecto() {
       </header>
 
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-lg px-lg py-xl">
-        {!hayProyectos && (
+        {!ultimo && (
           <div className="flex items-center gap-sm rounded-md border border-border bg-surface px-md py-sm text-text-muted">
             <Icono nombre="info" className="shrink-0 text-[18px]" />
             <p className="text-label-sm">
@@ -62,33 +59,34 @@ export default async function NuevoProyecto() {
           </div>
         )}
 
-        <header className="flex flex-col gap-xs">
-          <h1 className="font-headline text-headline-lg">Nuevo proyecto</h1>
-          <p className="text-body-md text-text-muted">Conecta un repositorio de GitHub, nuevo o existente.</p>
-        </header>
-
         {repos ? (
-          <FormularioNuevo repos={repos} hayProyectos={hayProyectos} sinCupo={sinCupo} />
+          <NuevoProyecto
+            repos={repos}
+            elegido={revisado && typeof repo === "string" ? { repo, ...revisado } : null}
+            hayProyectos={Boolean(ultimo)}
+            sinCupo={enElLimite("gratis", "proyectos", gratis)}
+            permisosGithub={`https://github.com/settings/connections/applications/${getEnv().AUTH_GITHUB_ID}`}
+          />
         ) : (
-          <section className="flex flex-col items-start gap-md rounded-lg border border-border bg-surface p-md">
-            <h2 className="w-full border-b border-border pb-sm font-headline text-headline-md">Repositorio</h2>
-            <p className="text-body-md text-text-muted">
-              Para conectar un repo, Repo Hub necesita permiso para escribir en él (scope{" "}
-              <code className="font-mono text-mono-sm text-text">repo</code>). Solo se lo pedimos a quien crea el
-              proyecto, y solo escribimos en la rama <code className="font-mono text-mono-sm text-text">hub</code> y en
-              el bloque de Repo Hub de <code className="font-mono text-mono-sm text-text">AGENTS.md</code>. El resto del
-              equipo entra solo con su perfil.
-            </p>
-            <form action={pedirAccesoARepos}>
-              <button
-                type="submit"
-                className="inline-flex items-center gap-sm rounded-md bg-primary px-md py-sm text-label-sm text-on-primary hover:opacity-90"
-              >
-                <LogoGithub className="h-4 w-4" />
-                Dar acceso a mis repositorios
-              </button>
-            </form>
-          </section>
+          <>
+            <Titulo />
+            <section className="flex flex-col items-start gap-md rounded-lg border border-border bg-surface p-md">
+              <h2 className="w-full border-b border-border pb-sm font-headline text-headline-md">Repositorio</h2>
+              <p className="text-body-md text-text-muted">
+                Para conectar un repo, Repo Hub necesita permiso para escribir en él (scope{" "}
+                <code className="font-mono text-mono-sm text-text">repo</code>). Solo se lo pedimos a quien crea el
+                proyecto, y solo escribimos en la rama <code className="font-mono text-mono-sm text-text">hub</code> y
+                en el bloque de Repo Hub de <code className="font-mono text-mono-sm text-text">AGENTS.md</code>. El
+                resto del equipo entra solo con su perfil.
+              </p>
+              <form action={pedirAccesoARepos}>
+                <button type="submit" className={BOTON_PRIMARIO}>
+                  <LogoGithub className="h-4 w-4" />
+                  Dar acceso a mis repositorios
+                </button>
+              </form>
+            </section>
+          </>
         )}
       </main>
     </div>

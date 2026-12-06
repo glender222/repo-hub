@@ -1,5 +1,6 @@
 /** URLs de GitHub de lo que muestra la app. Las usan las pantallas y get_item. */
-import { RUTAS, type Lineas } from "./markdown";
+import type { Lineas } from "./markdown";
+import { RUTAS } from "./rutas";
 import type { Rama } from "./vista";
 
 /** Escapa cada tramo y conserva las barras. */
@@ -26,6 +27,13 @@ export function enlacesGithub(r: { owner: string; nombre: string }) {
     tarea: (itemId: string, lineas?: Lineas) =>
       archivo(RUTAS.item(itemId)) + (lineas ? `#L${lineas.desde}-L${lineas.hasta}` : ""),
     decision: (id: string) => archivo(RUTAS.decision(id)),
+    /** Archivo de otra rama que no es hub. */
+    archivoEn: (rama: string, ruta: string) => `${repo}/blob/${segmentos(`${rama}/${ruta}`)}`,
+    /** Editor web de GitHub: el archivo si existe o uno nuevo con ese nombre. */
+    editar: (rama: string, ruta: string, existe: boolean) =>
+      existe
+        ? `${repo}/edit/${segmentos(`${rama}/${ruta}`)}`
+        : `${repo}/new/${segmentos(rama)}?filename=${encodeURIComponent(ruta)}`,
   };
 }
 

@@ -4,14 +4,16 @@
  * Cada una es un commit en la rama hub.
  */
 import "server-only";
-import { mensajeCommit } from "@/adapters/github/rama-hub";
+import { estadoHttp, explicar } from "@/adapters/errores";
+import { mensajeCommit, RAMA_HUB } from "@/adapters/github/rama-hub";
 import { HubError } from "@/domain/errores";
-import { escribirConfig, escribirItem, leerConfig, leerItem, RUTAS } from "@/domain/markdown";
+import { escribirConfig, escribirItem, leerConfig, leerItem } from "@/domain/markdown";
+import { RUTAS } from "@/domain/rutas";
 import { vincularRama } from "@/domain/operaciones";
 import { Config } from "@/domain/schemas";
 import { parsear, registrarActividad, type Contexto } from "./contexto";
 import { createItem, itemsDelHub } from "./items";
-import { indexarConfig, indexarItem } from "./sincronizacion";
+import { indexarConfig, indexarItem, sincronizar } from "./sincronizacion";
 import type { CrearItem } from "@/domain/operaciones";
 
 export async function linkBranch(ctx: Contexto, input: { item_id: string; rama: string }) {
@@ -56,29 +58,70 @@ export async function ignoreBranch(ctx: Contexto, input: { rama: string }) {
   return { ok: true as const, sha: r.commit };
 }
 
-/** Ajustes · Sincronización: globs ignorados y días de actividad (solo el owner). */
-export async function updateConfig(
-  ctx: Contexto,
-  input: { ramas_ignoradas: string[]; archivos_ignorados: string[]; dias_actividad: number },
-) {
+async function exigirRama(ctx: Contexto, rama: string) {
+  const { octokit, repo } = ctx.hub;
+  if (rama === RAMA_HUB) throw new HubError("VALIDATION", "La rama base no puede ser `hub`: ahí solo está el plan");
+  const nombre = await octokit.repos.getBranch({ ...repo, branch: rama }).then(
+    (r) => r.data.name,
+    (e) => {
+      if (estadoHttp(e) === 404) return null;
+      throw e;
+    },
+  );
+  if (nombre === rama) return;
+  // GitHub redirige el nombre viejo de una rama renombrada.
+  const aviso = nombre ? `La rama \`${rama}\` ahora se llama \`${nombre}\`` : `No existe la rama \`${rama}\``;
+  throw new HubError("VALIDATION", `${aviso} en \`${repo.owner}/${repo.repo}\``);
+}
+
+export type CambiosConfig = {
+  rama_base: string;
+  ramas_ignoradas: string[];
+  archivos_ignorados: string[];
+  dias_actividad: number;
+};
+
+/**
+ * Ajustes · Sincronización (solo el owner). Si cambia la rama base se vuelve a
+ * sincronizar: los archivos de cada rama dependen de con cuál se comparan.
+ */
+export async function updateConfig(ctx: Contexto, input: CambiosConfig) {
   if (!ctx.esOwner) throw new HubError("NOT_ALLOWED", "Solo el owner del proyecto cambia la configuración");
   const limpiar = (xs: string[]) => [...new Set(xs.map((x) => x.trim()).filter(Boolean))];
-  const r = await ctx.hub.actualizar(RUTAS.config, mensajeCommit("update_config", "config.yml", ctx.actor), (a) => {
-    const actual = leerConfig(a?.contenido ?? `clave: ${ctx.clave}\n`);
-    const nueva = Config.safeParse({
-      ...actual,
-      ramas_ignoradas: limpiar(input.ramas_ignoradas),
-      archivos_ignorados: limpiar(input.archivos_ignorados),
-      dias_actividad: input.dias_actividad,
-    });
-    if (!nueva.success) {
-      throw new HubError("VALIDATION", "Revisa los valores: los días son un entero mayor que 0", {
-        problemas: nueva.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
+  const base = input.rama_base.trim();
+  let otraBase = false;
+  const r = await ctx.hub.actualizar(
+    RUTAS.config,
+    mensajeCommit("update_config", "config.yml", ctx.actor),
+    async (a) => {
+      const actual = leerConfig(a?.contenido ?? `clave: ${ctx.clave}\n`);
+      otraBase = base !== actual.rama_base;
+      if (otraBase && base) await exigirRama(ctx, base);
+      const nueva = Config.safeParse({
+        ...actual,
+        rama_base: base,
+        ramas_ignoradas: limpiar(input.ramas_ignoradas),
+        archivos_ignorados: limpiar(input.archivos_ignorados),
+        dias_actividad: input.dias_actividad,
       });
-    }
-    return escribirConfig(nueva.data);
-  });
+      if (!nueva.success) {
+        throw new HubError(
+          "VALIDATION",
+          "Revisa los valores: hace falta una rama base y los días son un entero mayor que 0",
+          {
+            problemas: nueva.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
+          },
+        );
+      }
+      return escribirConfig(nueva.data);
+    },
+  );
   await indexarConfig(ctx.proyectoId, leerConfig(r.contenido));
   await registrarActividad(ctx, { accion: "update_config", descripcion: "cambió la configuración", sha: r.commit });
+  if (otraBase) {
+    await sincronizar(ctx).catch((e) => {
+      throw new HubError("CONFLICT", `La configuración quedó guardada, pero la sincronización falló. ${explicar(e)}`);
+    });
+  }
   return { ok: true as const, sha: r.commit };
 }

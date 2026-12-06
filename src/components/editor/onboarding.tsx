@@ -2,7 +2,7 @@
 
 import { regenerarOnboarding } from "@/app/p/acciones";
 import { Icono } from "../icono";
-import { BOTON_PRIMARIO, BOTON_SECUNDARIO } from "../ui";
+import { BOTON_PRIMARIO, BOTON_SECUNDARIO, MensajeError } from "../ui";
 import { useAccion } from "./accion";
 import type { Editor } from "./tipos";
 
@@ -10,11 +10,7 @@ export function BotonOnboarding({ editor, primera, lleno }: { editor?: Editor; p
   const { pendiente, error, correr } = useAccion();
   return (
     <div className="flex flex-wrap items-center gap-sm">
-      {error && (
-        <span role="alert" className="max-w-[28rem] text-label-sm text-danger">
-          {error}
-        </span>
-      )}
+      <MensajeError error={error} className="max-w-[28rem]" />
       <button
         type="button"
         disabled={!editor || lleno || pendiente}

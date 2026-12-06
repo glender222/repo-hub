@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
 import { descartarAlerta } from "@/app/p/acciones";
 import { Icono } from "./icono";
+import { MensajeError } from "./ui";
 
 /**
  * Banner ámbar de cruce. Con `descartar`, el descarte se guarda (por rama e
@@ -34,11 +35,7 @@ export function AvisoCruce({
         <p className="text-body-md text-text">{children}</p>
       </div>
       <div className="flex shrink-0 items-center gap-sm">
-        {error && (
-          <span role="alert" className="text-label-sm text-danger">
-            {error}
-          </span>
-        )}
+        <MensajeError error={error} />
         {acciones}
         <button
           type="button"
@@ -61,23 +58,5 @@ export function AvisoCruce({
         </button>
       </div>
     </div>
-  );
-}
-
-export function BotonCopiar({ texto, etiqueta }: { texto: string; etiqueta: string }) {
-  const [copiado, setCopiado] = useState(false);
-  return (
-    <button
-      type="button"
-      aria-label={etiqueta}
-      onClick={() => {
-        void navigator.clipboard?.writeText(texto);
-        setCopiado(true);
-        setTimeout(() => setCopiado(false), 1200);
-      }}
-      className="inline-flex items-center justify-center rounded-sm p-xs text-text-muted hover:text-text focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
-    >
-      <Icono nombre={copiado ? "check" : "content_copy"} className="text-[16px]" />
-    </button>
   );
 }
