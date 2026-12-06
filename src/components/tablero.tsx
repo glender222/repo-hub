@@ -1,3 +1,5 @@
+import { ModalItem } from "./editor/modal-item";
+import type { Editor } from "./editor/tipos";
 import Link from "next/link";
 import { haceCuanto, plural, tablero, type ItemResumen, type Proyecto } from "@/domain/vista";
 import { AvisoCruce } from "./aviso-cruce";
@@ -58,10 +60,15 @@ export function Tablero({
   proyecto,
   base,
   verCanceladas,
+  editor,
+  siguienteId,
 }: {
   proyecto: Proyecto;
   base: string;
   verCanceladas: boolean;
+  /** Sin editor (la demo), "Nuevo ítem" se muestra deshabilitado. */
+  editor?: Editor;
+  siguienteId?: string;
 }) {
   const t = tablero(proyecto);
   const { datos } = proyecto;
@@ -85,10 +92,14 @@ export function Tablero({
             <Icono nombre="sync" className="text-[16px]" />
             Sincronizar
           </button>
-          <button type="button" disabled title="Demo de solo lectura" className={BOTON_PRIMARIO}>
-            <Icono nombre="add" className="text-[16px]" />
-            Nuevo ítem
-          </button>
+          {editor && siguienteId ? (
+            <ModalItem editor={editor} items={datos.items} siguienteId={siguienteId} boton="nuevo" />
+          ) : (
+            <button type="button" disabled title="Demo de solo lectura" className={BOTON_PRIMARIO}>
+              <Icono nombre="add" className="text-[16px]" />
+              Nuevo ítem
+            </button>
+          )}
         </div>
       </header>
 

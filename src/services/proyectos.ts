@@ -3,12 +3,12 @@
  * Solo el owner da el token con scope repo; queda cifrado en `proyectos`.
  */
 import "server-only";
-import { Octokit } from "@octokit/rest";
 import { and, eq } from "drizzle-orm";
 import { descifrar } from "@/adapters/crypto";
 import { getDb } from "@/adapters/db/client";
 import { membresias, proyectos } from "@/adapters/db/schema";
 import { asegurarAgentsMd, asegurarRamaHub, infoRepo } from "@/adapters/github/bootstrap";
+import { octokitCon } from "@/adapters/github/cliente";
 import { HubError } from "@/domain/errores";
 import { Clave, Config } from "@/domain/schemas";
 import { getEnv } from "@/env";
@@ -18,8 +18,7 @@ const REPO = /^([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100})$/;
 
 export type RepoDisponible = { completo: string; privado: boolean; actualizado: string | null };
 
-const octokitDe = (tokenCifrado: string) =>
-  new Octokit({ auth: descifrar(tokenCifrado, getEnv().ENCRYPTION_KEY), userAgent: "repo-hub" });
+const octokitDe = (tokenCifrado: string) => octokitCon(descifrar(tokenCifrado, getEnv().ENCRYPTION_KEY));
 
 /** Repos donde el owner puede escribir, del más reciente al más viejo. */
 export async function reposDisponibles(tokenCifrado: string): Promise<RepoDisponible[]> {

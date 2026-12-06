@@ -7,9 +7,10 @@
  *   reintenta (hasta 3 veces); si se agotan, CONFLICT.
  * - Crear es "solo si no existe": si el archivo ya está, se avisa con YaExiste.
  */
-import { Octokit } from "@octokit/rest";
+import type { Octokit } from "@octokit/rest";
 import { HubError } from "@/domain/errores";
 import { HUB_BOT, type Actor } from "@/domain/schemas";
+import { octokitCon } from "./cliente";
 
 export const RAMA_HUB = "hub";
 export const MAX_INTENTOS = 3;
@@ -43,7 +44,7 @@ export class RamaHub {
   ) {}
 
   static conToken(token: string, repo: Repo, rama?: string) {
-    return new RamaHub(new Octokit({ auth: token, userAgent: "repo-hub" }), repo, rama);
+    return new RamaHub(octokitCon(token), repo, rama);
   }
 
   async leer(ruta: string): Promise<Archivo | null> {

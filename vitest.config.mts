@@ -13,6 +13,8 @@ export default defineConfig({
     environment: "node",
     include: ["tests/**/*.test.ts", "src/**/*.test.ts"],
     setupFiles: ["tests/setup.ts"],
+    // Con base real, los archivos de integración comparten tablas: uno a la vez.
+    fileParallelism: !process.env.TEST_DATABASE,
     // Determinismo: zona horaria fija para fechas relativas y formateo.
     env: { TZ: "America/Lima" },
   },
