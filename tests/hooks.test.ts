@@ -2,6 +2,7 @@
  * Los hooks de Claude Code (.claude/hooks) bloquean lo que deben y nada más.
  * Exit 2 = bloqueado.
  */
+import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -48,4 +49,14 @@ describe("block-dangerous.sh", () => {
     "git push origin main && curl -fsS https://ejemplo.test/api/health",
     "git push -q origin main 2>&1 | tail -f",
   ])("permite: %s", (command) => expect(correr("block-dangerous.sh", { tool_input: { command } })).toBe(0));
+});
+
+describe(".env.example", () => {
+  it("es una plantilla: las variables secretas van vacías", () => {
+    const conValor = readFileSync(".env.example", "utf8")
+      .split("\n")
+      .map((l) => /^([A-Z_]*(?:SECRET|KEY|GITHUB_ID))=\s*\S/.exec(l)?.[1])
+      .filter(Boolean);
+    expect(conValor).toEqual([]); // solo nombres: un fallo no imprime valores
+  });
 });
