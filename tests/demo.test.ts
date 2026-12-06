@@ -1,0 +1,96 @@
+/**
+ * La demo de pagos-app produce exactamente lo que muestran las pantallas de Stitch,
+ * calculado por el dominio (no escrito a mano).
+ */
+import { describe, expect, it } from "vitest";
+import { proyectoDemo } from "@/demo/cargar";
+import { detalleItem, getItemSalida, haceCuanto, tablero } from "@/domain/vista";
+
+const p = proyectoDemo();
+
+describe("tablero de la demo", () => {
+  const t = tablero(p);
+  const col = (estado: string) => t.columnas.find((c) => c.estado === estado)!.items;
+
+  it("columnas y orden", () => {
+    expect(col("propuesta").map((i) => i.id)).toEqual(["PAY-13", "PAY-14"]);
+    expect(col("en_curso").map((i) => i.id)).toEqual(["PAY-12", "PAY-11"]);
+    expect(col("en_review").map((i) => i.id)).toEqual(["PAY-9"]);
+    expect(col("hecha").map((i) => i.id)).toEqual(["PAY-8"]);
+    expect(t.canceladas.map((i) => i.id)).toEqual(["PAY-10"]);
+  });
+
+  it.each([
+    ["PAY-13", { hechas: 0, total: 2, libres: 2, bloqueadas: 0 }, [], false, 0, true],
+    ["PAY-14", { hechas: 0, total: 3, libres: 3, bloqueadas: 0 }, [], false, 0, false],
+    ["PAY-12", { hechas: 0, total: 3, libres: 0, bloqueadas: 1 }, ["ana", "beto"], true, 2, true],
+    ["PAY-11", { hechas: 2, total: 3, libres: 1, bloqueadas: 0 }, ["clara"], true, 1, false],
+    ["PAY-9", { hechas: 3, total: 3, libres: 0, bloqueadas: 0 }, ["beto"], true, 1, false],
+    ["PAY-8", { hechas: 2, total: 2, libres: 0, bloqueadas: 0 }, ["ana", "beto"], false, 1, false],
+  ])("tarjeta %s", (id, resumen, participantes, conAgente, ramas, conCruce) => {
+    const r = t.columnas.flatMap((c) => c.items).find((i) => i.id === id)!;
+    expect(r.resumen).toMatchObject(resumen);
+    expect(r.participantes).toEqual(participantes);
+    expect(r.conAgente).toBe(conAgente);
+    expect(r.ramas).toBe(ramas);
+    expect(r.conCruce).toBe(conCruce);
+  });
+
+  it("aviso de cruce: hotfix/checkout-fix (sin ítem, Clara) toca src/checkout de PAY-12 y PAY-13", () => {
+    expect(p.avisos).toEqual([
+      expect.objectContaining({
+        rama: "hotfix/checkout-fix",
+        tipo: "sin_item",
+        autor: "clara",
+        modulos: ["src/checkout"],
+        itemsTexto: "PAY-12 y PAY-13",
+      }),
+    ]);
+  });
+
+  it("sin vincular: las 3 ramas de la demo (ni la vieja ni la ignorada)", () => {
+    expect(p.sinVincular.map((r) => r.nombre)).toEqual(["hotfix/checkout-fix", "chore/logging", "experimento-graphql"]);
+    expect(p.sinVincular.map((r) => haceCuanto(r.ultimoCommit, p.datos.ahora))).toEqual([
+      "hace 3 h",
+      "hace 1 día",
+      "hace 12 días",
+    ]);
+  });
+});
+
+describe("detalle de PAY-12", () => {
+  const d = detalleItem(p, "PAY-12")!;
+
+  it("tareas con estado calculado y vía", () => {
+    expect(d.tareas.map((t) => [t.id, t.estado, t.asignado, t.via])).toEqual([
+      ["T1", "tomada", "ana", "ui"],
+      ["T2", "bloqueada", null, null],
+      ["T3", "tomada", "beto", "mcp"],
+    ]);
+  });
+
+  it("ramas, decisiones y actividad", () => {
+    expect(d.ramas.map((r) => [r.nombre, r.autor, r.archivos.length, r.pr?.numero ?? null])).toEqual([
+      ["feat/PAY-12-api", "ana", 4, 41],
+      ["feat/PAY-12-webhook", "beto", 2, null],
+    ]);
+    expect(d.decisiones.map((x) => [x.id, x.autor, x.via, x.fecha])).toEqual([["DEC-3", "beto", "mcp", "2026-12-05"]]);
+    expect(d.actividad.map((e) => [e.descripcion, e.via, e.sha, haceCuanto(e.creada, p.datos.ahora)])).toEqual([
+      ["tomó T1", "ui", "a4f9c12", "hace 1 h"],
+      ["registró DEC-3", "mcp", "8e21b04", "hace 3 h"],
+      ["tomó T3", "mcp", "b71e0a2", "hace 4 h"],
+      ["Sincronización: 2 ramas vinculadas", "sistema", "3c7d901", "hace 5 h"],
+    ]);
+  });
+
+  it("get_item devuelve ítem + ramas + decisiones + alertas", () => {
+    const salida = getItemSalida(p, "PAY-12")!;
+    expect(salida.id).toBe("PAY-12");
+    expect(salida.ramas).toHaveLength(2);
+    expect(salida.decisiones.map((x) => x.id)).toEqual(["DEC-3"]);
+    expect(salida.alertas).toEqual([
+      expect.objectContaining({ tipo: "sin_item", rama: "hotfix/checkout-fix", item_afectado: "PAY-12" }),
+    ]);
+    expect(getItemSalida(p, "PAY-99")).toBeNull();
+  });
+});

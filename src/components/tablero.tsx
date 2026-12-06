@@ -1,0 +1,208 @@
+import Link from "next/link";
+import { haceCuanto, plural, tablero, type ItemResumen, type Proyecto } from "@/domain/vista";
+import { AvisoCruce } from "./aviso-cruce";
+import { Icono } from "./icono";
+import { Avatar, BadgeAgente, BOTON_PRIMARIO, BOTON_SECUNDARIO, ChipTipo, ESTADO_ITEM, Mono } from "./ui";
+
+export function AvisosDeCruce({ proyecto, itemActual }: { proyecto: Proyecto; itemActual?: string }) {
+  const avisos = itemActual ? proyecto.avisos.filter((a) => a.items.includes(itemActual)) : proyecto.avisos;
+  return avisos.map((a) => {
+    const autor = a.autor ? proyecto.miembro(a.autor).nombre : null;
+    const otros = itemActual ? a.items.filter((i) => i !== itemActual) : a.items;
+    const que = itemActual ? a.archivos.join(", ") : a.modulos.join(", ");
+    return (
+      <AvisoCruce
+        key={a.rama}
+        acciones={
+          <span title="La bandeja Sin vincular llega en el Sprint 2" className={`${BOTON_SECUNDARIO} cursor-default`}>
+            Ver en Sin vincular
+          </span>
+        }
+      >
+        Cruce: {itemActual ? "" : "la rama "}
+        <Mono>{a.rama}</Mono> ({a.tipo === "sin_item" ? "sin ítem" : "fuera de su plan"}
+        {autor ? `, ${autor}` : ""}) toca <Mono>{que}</Mono>,{" "}
+        {itemActual ? (
+          <>
+            módulo de este ítem
+            {otros.length > 0 && (
+              <>
+                {" "}
+                y de{" "}
+                {otros.map((i, n) => (
+                  <span key={i}>
+                    {n > 0 && (n === otros.length - 1 ? " y " : ", ")}
+                    <Mono>{i}</Mono>
+                  </span>
+                ))}
+              </>
+            )}
+          </>
+        ) : (
+          <>
+            módulo de{" "}
+            {otros.map((i, n) => (
+              <span key={i}>
+                {n > 0 && (n === otros.length - 1 ? " y " : ", ")}
+                <Mono>{i}</Mono>
+              </span>
+            ))}
+          </>
+        )}
+      </AvisoCruce>
+    );
+  });
+}
+
+export function Tablero({
+  proyecto,
+  base,
+  verCanceladas,
+}: {
+  proyecto: Proyecto;
+  base: string;
+  verCanceladas: boolean;
+}) {
+  const t = tablero(proyecto);
+  const { datos } = proyecto;
+  return (
+    <>
+      <header className="flex flex-wrap items-center justify-between gap-md border-b border-border pb-md">
+        <div className="flex flex-col gap-xs">
+          <h1 className="font-headline text-headline-lg">Tablero</h1>
+          <p className="text-body-md text-text-muted">
+            Coordinación docs-as-code en <Mono className="text-text">docs/hub/items/</Mono> · rama{" "}
+            <Mono className="text-text">hub</Mono>
+          </p>
+        </div>
+        <div className="flex items-center gap-sm">
+          {datos.ultimaSync && (
+            <span className="text-label-sm text-text-muted tabular-nums">
+              Sincronizado {haceCuanto(datos.ultimaSync, datos.ahora)}
+            </span>
+          )}
+          <button type="button" disabled title="Llega en el Sprint 2" className={BOTON_SECUNDARIO}>
+            <Icono nombre="sync" className="text-[16px]" />
+            Sincronizar
+          </button>
+          <button type="button" disabled title="Demo de solo lectura" className={BOTON_PRIMARIO}>
+            <Icono nombre="add" className="text-[16px]" />
+            Nuevo ítem
+          </button>
+        </div>
+      </header>
+
+      <AvisosDeCruce proyecto={proyecto} />
+
+      <div className="flex flex-col gap-sm">
+        {t.canceladas.length > 0 && (
+          <div className="flex justify-end">
+            <Link
+              href={verCanceladas ? base : `${base}?canceladas=1`}
+              className="text-label-sm text-text-muted tabular-nums transition-colors hover:text-text"
+            >
+              {verCanceladas ? "Ocultar canceladas" : `Ver canceladas (${t.canceladas.length})`}
+            </Link>
+          </div>
+        )}
+
+        <section
+          aria-label="Columnas del tablero"
+          className={`grid items-start gap-md ${verCanceladas ? "grid-cols-5" : "grid-cols-4"}`}
+        >
+          {[
+            ...t.columnas,
+            ...(verCanceladas ? [{ estado: "cancelada" as const, titulo: "Cancelada", items: t.canceladas }] : []),
+          ].map((c) => (
+            <div key={c.estado} className="flex flex-col gap-md">
+              <div className="flex items-center justify-between px-xs">
+                <div className="flex items-center gap-sm">
+                  <Icono
+                    nombre={ESTADO_ITEM[c.estado].icono}
+                    className={`text-[16px] ${ESTADO_ITEM[c.estado].color}`}
+                  />
+                  <h2 className="font-headline text-headline-md">{c.titulo}</h2>
+                </div>
+                <span className="inline-flex items-center justify-center rounded-full border border-border bg-surface-raised px-sm py-xs text-label-sm text-text-muted tabular-nums">
+                  {c.items.length}
+                </span>
+              </div>
+              <div className="flex flex-col gap-md">
+                {c.items.map((i) => (
+                  <Tarjeta key={i.id} item={i} proyecto={proyecto} base={base} />
+                ))}
+              </div>
+            </div>
+          ))}
+        </section>
+      </div>
+    </>
+  );
+}
+
+function Tarjeta({ item, proyecto, base }: { item: ItemResumen; proyecto: Proyecto; base: string }) {
+  const { resumen } = item;
+  const color = item.estado === "propuesta" ? "text-text-muted" : ESTADO_ITEM[item.estado].color;
+  const completo = item.estado === "hecha";
+  return (
+    <article className="relative flex flex-col gap-sm rounded-lg border border-border bg-surface p-md transition-colors hover:bg-surface-raised">
+      <header className="flex items-center justify-between gap-sm">
+        <div className="flex items-center gap-xs">
+          <Mono className="text-text-muted">{item.id}</Mono>
+          {item.conCruce && (
+            <span title="Cruce activo" className="inline-flex items-center justify-center p-xs">
+              <span className="inline-block h-2 w-2 rounded-full bg-warning" aria-label="Cruce activo" />
+            </span>
+          )}
+        </div>
+        <ChipTipo tipo={item.tipo} />
+      </header>
+
+      <div className="flex flex-col gap-xs">
+        <h3 className="text-body-md text-pretty text-text">
+          <Link href={`${base}/items/${item.id}`} className="after:absolute after:inset-0 focus-visible:outline-none">
+            {item.titulo}
+          </Link>
+        </h3>
+        <div className={`flex items-center gap-xs ${color}`}>
+          <Icono nombre={completo ? "check_circle" : "checklist"} className="text-[14px]" />
+          <span className="text-label-sm tabular-nums">
+            {resumen.hechas}/{resumen.total} hechas
+          </span>
+        </div>
+        {(resumen.libres > 0 || resumen.bloqueadas > 0) && (
+          <div className="flex items-center gap-xs">
+            {resumen.libres > 0 && (
+              <span className="inline-flex items-center gap-xs rounded-sm border border-dashed border-border px-sm py-xs text-label-sm text-text-muted tabular-nums">
+                {plural(resumen.libres, "libre", "libres")}
+              </span>
+            )}
+            {resumen.bloqueadas > 0 && (
+              <span className="inline-flex items-center gap-xs text-label-sm text-warning tabular-nums">
+                <Icono nombre="lock" className="text-[14px]" />
+                {plural(resumen.bloqueadas, "bloqueada", "bloqueadas")}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+
+      <footer className="flex items-center justify-between gap-sm border-t border-border pt-sm">
+        {item.participantes.length > 0 ? (
+          <div className="flex items-center gap-xs">
+            {item.participantes.map((h) => (
+              <Avatar key={h} miembro={proyecto.miembro(h)} />
+            ))}
+            {item.conAgente && <BadgeAgente />}
+          </div>
+        ) : (
+          <span className="text-label-sm text-text-muted">Sin asignar</span>
+        )}
+        <span className="inline-flex shrink-0 items-center gap-xs rounded-sm border border-border bg-surface-raised px-sm py-xs font-mono text-mono-sm whitespace-nowrap text-text-muted">
+          <Icono nombre="fork_right" className="text-[14px]" />
+          <span className="tabular-nums">{plural(item.ramas, "rama", "ramas")}</span>
+        </span>
+      </footer>
+    </article>
+  );
+}
