@@ -16,13 +16,13 @@ export type Revision = {
   puedeEscribir: boolean;
   /** Rama por defecto en GitHub. En un repo vacío, la que crea el primer commit. */
   principal: string;
-  /** La principal tiene reglas en GitHub: Repo Hub no escribe en ella. */
-  protegida: boolean;
   /** Ramas que pueden ser la base, con la principal primero. Sin ninguna, el repo está vacío. */
   ramas: string[];
+  /** Las que tienen reglas en GitHub: Repo Hub no escribe en ellas. */
+  protegidas: string[];
   /** La rama hub que ya tiene. "ajena" si no es de Repo Hub. */
   hub: { clave: string; ramaBase: string } | "ajena" | null;
-  /** AGENTS.md ya tiene el bloque de Repo Hub al día. */
+  /** El AGENTS.md de la rama base de su hub ya tiene el bloque de Repo Hub al día. */
   agentsAlDia: boolean;
   /** El proyecto que ya usa este repo. */
   proyecto: { owner: string; soyMiembro: boolean } | null;
@@ -72,6 +72,14 @@ export function nombreDeRepo(texto: string): string {
     .slice(0, 100);
 }
 
+/**
+ * Dónde va el bloque de AGENTS.md: en la rama base, porque de ella salen las ramas donde
+ * trabajan los agentes. Si ya no existe, en la principal.
+ */
+export function ramaDeAgents(r: Pick<Revision, "principal" | "ramas">, base: string): string {
+  return r.ramas.includes(base) ? base : r.principal;
+}
+
 export type Paso = { icono: string; texto: string };
 
 const primerCommit = (principal: string | null): Paso => ({
@@ -98,33 +106,36 @@ export function pasosDeCreacion(r: { owner: string; nombre: string; privado: boo
   ];
 }
 
-/** "Qué va a pasar" al conectar un repo sin bloqueos. */
-export function pasosDeConexion(r: Revision): Paso[] {
+/** "Qué va a pasar" al conectar un repo sin bloqueos, con la rama base elegida. La de su rama hub manda. */
+export function pasosDeConexion(r: Revision, elegida: string): Paso[] {
   if (r.ramas.length === 0) return [primerCommit(r.principal), crearHub(r.privado)];
+  const hub = r.hub !== "ajena" ? r.hub : null;
+  const rama = ramaDeAgents(r, hub?.ramaBase ?? elegida);
   return [
-    r.hub && r.hub !== "ajena"
+    hub
       ? {
           icono: "fork_right",
-          texto: `Se conserva la rama \`hub\` que ya tiene, con su clave \`${r.hub.clave}\` y su plan.`,
+          texto: `Se conserva la rama \`hub\` que ya tiene, con su clave \`${hub.clave}\` y su plan.`,
         }
       : crearHub(r.privado),
     {
       icono: "description",
       texto: r.agentsAlDia
         ? "`AGENTS.md` ya tiene el bloque de Repo Hub: no se toca."
-        : r.protegida
-          ? `\`${r.principal}\` está protegida, así que Repo Hub no escribe en ella: al terminar te da el bloque de ` +
+        : r.protegidas.includes(rama)
+          ? `\`${rama}\` está protegida, así que Repo Hub no escribe en ella: al terminar te da el bloque de ` +
             "`AGENTS.md` para que lo pegues en GitHub."
-          : `Se pone al día el bloque de Repo Hub en \`AGENTS.md\` de \`${r.principal}\`. El resto del archivo no se toca.`,
+          : `Se pone al día el bloque de Repo Hub en \`AGENTS.md\` de \`${rama}\`. El resto del archivo no se toca.`,
     },
     { icono: "sync", texto: "Primera sincronización: trae las ramas y los PRs con actividad." },
   ];
 }
 
-export type ResultadoAgents =
+export type ResultadoAgents = { rama: string } & (
   | { modo: "escrito" | "al_dia" }
   /** No se escribió: se muestra el bloque y el link para pegarlo. Sin motivo, la rama está protegida. */
-  | { modo: "manual"; motivo: string | null; bloque: string; url: string };
+  | { modo: "manual"; motivo: string | null; bloque: string; url: string }
+);
 
 /** Lo que quedó hecho al conectar un repo. */
 export type Conexion = {
@@ -132,7 +143,6 @@ export type Conexion = {
   nombre: string;
   /** Si el repo lo creó Repo Hub, con qué visibilidad. */
   repoNuevo: { privado: boolean } | null;
-  principal: string;
   clave: string;
   ramaBase: string;
   hub: "creada" | "conservada";
@@ -175,7 +185,7 @@ export function pasosHechos(c: Conexion, gh: EnlacesGithub): PasoHecho[] {
           icono: "description",
           bien: false,
           texto:
-            (a.motivo ?? `\`${c.principal}\` está protegida, así que Repo Hub no escribió en ella.`) +
+            (a.motivo ?? `\`${a.rama}\` está protegida, así que Repo Hub no escribió en ella.`) +
             " Copia este bloque y pégalo en `AGENTS.md`: les dice a los agentes cómo trabajar con Repo Hub.",
           link: { texto: "Pegarlo en GitHub", url: a.url },
           copiar: a.bloque,
@@ -185,9 +195,9 @@ export function pasosHechos(c: Conexion, gh: EnlacesGithub): PasoHecho[] {
           bien: true,
           texto:
             a.modo === "escrito"
-              ? `Bloque de Repo Hub escrito en \`AGENTS.md\` de \`${c.principal}\`.`
+              ? `Bloque de Repo Hub escrito en \`AGENTS.md\` de \`${a.rama}\`.`
               : "`AGENTS.md` ya tenía el bloque de Repo Hub: no se tocó.",
-          link: { texto: "Ver AGENTS.md", url: gh.archivoEn(c.principal, "AGENTS.md") },
+          link: { texto: "Ver AGENTS.md", url: gh.archivoEn(a.rama, "AGENTS.md") },
         },
     "error" in c.sync
       ? {

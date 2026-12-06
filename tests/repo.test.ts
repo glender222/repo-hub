@@ -152,6 +152,17 @@ describe("leerRamas", () => {
     expect(gh.llamadas.compare).toBe(0);
   });
 
+  it("con otra rama base, la principal no es una rama de trabajo; una publicación tampoco (HU-24)", async () => {
+    gh.poner("README.md", "x", "develop");
+    gh.ramaTrabajo("main", { autor: "ana", archivos: ["README.md"], fecha: hace(1) }); // va delante de develop
+    gh.ramaTrabajo("feat/PAY-12-api", { autor: "ana", archivos: ["src/payments/yape.ts"], fecha: hace(1) });
+    const pr = { autor: "ana", estado: "abierto" as const, actualizado: hace(1), archivos: ["src/todo.ts"] };
+    gh.prTrabajo({ numero: 8, rama: "develop", titulo: "Publicar 2.0", ...pr });
+    gh.prTrabajo({ numero: 9, rama: "main", titulo: "Traer main a develop", ...pr });
+    const ramas = await leerRamas(octokit, REPO, { base: "develop", diasActividad: 30, ahora: AHORA });
+    expect(ramas.map((r) => r.nombre)).toEqual(["feat/PAY-12-api"]);
+  });
+
   it("una rama sin commits propios y sin PR no aparece", async () => {
     gh.poner("README.md", "x", "copia-de-main");
     expect(await leer()).toEqual([]);

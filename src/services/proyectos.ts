@@ -12,7 +12,7 @@ import { explicar } from "@/adapters/errores";
 import { asegurarAgentsMd, asegurarRamaHub, crearRepo, infoRepo, iniciarRepo } from "@/adapters/github/bootstrap";
 import { octokitCon } from "@/adapters/github/cliente";
 import { RamaHub, type Repo } from "@/adapters/github/rama-hub";
-import { bloqueoDe, nombreDeRepo, type Conexion, type Revision } from "@/domain/conexion";
+import { bloqueoDe, nombreDeRepo, ramaDeAgents, type Conexion, type Revision } from "@/domain/conexion";
 import { HubError } from "@/domain/errores";
 import { exigirCupo, type Plan } from "@/domain/planes";
 import { Clave, Config } from "@/domain/schemas";
@@ -101,7 +101,7 @@ export async function crearProyecto(p: {
 }): Promise<ProyectoCreado> {
   const octokit = octokitDe(p.tokenCifrado);
   const r = await revisar(octokit, leerNombre(p.repo), p.miembro.id);
-  const { owner, nombre, principal } = r;
+  const { owner, nombre } = r;
   if (r.proyecto?.soyMiembro) return { owner, nombre, conexion: null };
   const bloqueo = bloqueoDe(r);
   if (bloqueo) throw new HubError(bloqueo.code, bloqueo.texto);
@@ -115,9 +115,15 @@ export async function crearProyecto(p: {
   const vacio = r.ramas.length === 0;
   if (vacio) await iniciarRepo(octokit, repo, { clave: propuesta.clave, actor });
   const { creada, config } = await asegurarRamaHub(octokit, repo, propuesta, actor);
+  const rama = ramaDeAgents(r, config.rama_base);
   const agents = vacio
-    ? { modo: "escrito" as const }
-    : await asegurarAgentsMd(octokit, repo, { rama: principal, protegida: r.protegida, clave: config.clave, actor });
+    ? { modo: "escrito" as const, rama }
+    : await asegurarAgentsMd(octokit, repo, {
+        rama,
+        protegida: r.protegidas.includes(rama),
+        clave: config.clave,
+        actor,
+      });
 
   const proyectoId = await getDb().transaction(async (tx) => {
     await tx.select({ id: miembros.id }).from(miembros).where(eq(miembros.id, p.miembro.id)).for("update");
@@ -157,7 +163,6 @@ export async function crearProyecto(p: {
       owner,
       nombre,
       repoNuevo: null,
-      principal,
       clave: config.clave,
       ramaBase: config.rama_base,
       hub: creada ? "creada" : "conservada",

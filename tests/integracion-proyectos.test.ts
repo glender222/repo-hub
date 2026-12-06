@@ -137,7 +137,7 @@ describe.runIf(process.env.TEST_DATABASE)("proyectos (integración)", () => {
       gh.huerfanas.add("gh-pages");
       const m = await owner();
       const { conexion } = await conectar(m);
-      expect(conexion).toMatchObject({ principal: "master", ramaBase: "master", sync: { ramas: 1 } });
+      expect(conexion).toMatchObject({ agents: { rama: "master" }, ramaBase: "master", sync: { ramas: 1 } });
       expect(leerConfig(gh.contenido("docs/hub/config.yml")!).rama_base).toBe("master");
       expect(gh.contenido("AGENTS.md", "master")).toContain("repo-hub:start");
       const c = await cargar(m);
@@ -145,16 +145,25 @@ describe.runIf(process.env.TEST_DATABASE)("proyectos (integración)", () => {
       expect(c.proyecto.ramas.map((r) => r.nombre)).toEqual(["feat/algo"]);
     });
 
-    it("la rama base se puede elegir, pero tiene que existir", async () => {
+    it("la rama base se puede elegir: ahí va AGENTS.md y la principal no cuenta como rama de trabajo", async () => {
       gh.poner("README.md", "x", "develop");
+      gh.ramaTrabajo("main", { autor: "ana", archivos: ["README.md"], fecha: hace(1) }); // va delante de develop
+      gh.protegidas.add("main");
+      const { conexion } = await conectar(await owner(), { ramaBase: "develop" });
+      expect(conexion).toMatchObject({
+        ramaBase: "develop",
+        agents: { modo: "escrito", rama: "develop" },
+        sync: { ramas: 0 },
+      });
+      expect(gh.contenido("AGENTS.md", "develop")).toContain("repo-hub:start");
+      expect(gh.contenido("AGENTS.md", "main")).toBeUndefined();
+    });
+
+    it("la rama base tiene que existir", async () => {
       const m = await owner();
       await expect(conectar(m, { ramaBase: "no-existe" })).rejects.toMatchObject({ code: "VALIDATION" });
       await expect(conectar(m, { ramaBase: "hub" })).rejects.toMatchObject({ code: "VALIDATION" });
       expect(gh.commits).toEqual([]);
-      expect((await conectar(m, { ramaBase: "develop" })).conexion).toMatchObject({ ramaBase: "develop" });
-      // AGENTS.md va en la principal, aunque la base sea otra.
-      expect(gh.contenido("AGENTS.md", "main")).toContain("repo-hub:start");
-      expect(gh.contenido("AGENTS.md", "develop")).toBeUndefined();
     });
 
     it("una rama hub de Repo Hub conserva su clave, su base y su plan", async () => {
@@ -178,7 +187,12 @@ describe.runIf(process.env.TEST_DATABASE)("proyectos (integración)", () => {
       const revision = await revisarRepo({ miembroId: m.id, repo: REPO, tokenCifrado: token });
       expect(revision.hub).toEqual({ clave: "PAGO", ramaBase: "develop" });
       const { conexion } = await conectar(m, { clave: "OTRA", ramaBase: "main" });
-      expect(conexion).toMatchObject({ hub: "conservada", clave: "PAGO", ramaBase: "develop" });
+      expect(conexion).toMatchObject({
+        hub: "conservada",
+        clave: "PAGO",
+        ramaBase: "develop",
+        agents: { rama: "develop" },
+      });
       const { proyecto } = await cargar(m);
       expect(proyecto.datos.items.map((i) => i.titulo)).toEqual(["Ya estaba"]);
       expect(proyecto.datos.config).toMatchObject({ clave: "PAGO", rama_base: "develop" });

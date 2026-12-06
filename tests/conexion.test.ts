@@ -19,8 +19,8 @@ const REPO: Revision = {
   privado: true,
   puedeEscribir: true,
   principal: "main",
-  protegida: false,
   ramas: ["main", "dev"],
+  protegidas: [],
   hub: null,
   agentsAlDia: false,
   proyecto: null,
@@ -30,7 +30,7 @@ const HUB = { clave: "PAY", ramaBase: "main" };
 describe("antes de conectar", () => {
   const SYNC = "Primera sincronización";
 
-  it.each<[string, Partial<Revision>, string[]]>([
+  it.each<[string, Partial<Revision> & { base?: string }, string[]]>([
     ["un repo vacío", { ramas: [] }, ["Primer commit: `AGENTS.md` en `main`", "Se crea la rama `hub`"]],
     [
       "un repo con commits",
@@ -44,8 +44,18 @@ describe("antes de conectar", () => {
     ],
     [
       "la rama principal protegida",
-      { protegida: true },
+      { protegidas: ["main"] },
       ["Se crea la rama `hub`", "`main` está protegida, así que Repo Hub no escribe en ella", SYNC],
+    ],
+    [
+      "otra rama base, aunque la principal esté protegida",
+      { base: "dev", protegidas: ["main"] },
+      ["Se crea la rama `hub`", "en `AGENTS.md` de `dev`", SYNC],
+    ],
+    [
+      "otra rama base, protegida",
+      { base: "dev", protegidas: ["dev"] },
+      ["Se crea la rama `hub`", "`dev` está protegida, así que Repo Hub no escribe en ella", SYNC],
     ],
     [
       "una rama hub de Repo Hub",
@@ -53,18 +63,29 @@ describe("antes de conectar", () => {
       ["Se conserva la rama `hub` que ya tiene, con su clave `PAY` y su plan", "en `AGENTS.md` de `main`", SYNC],
     ],
     [
+      "una rama hub de Repo Hub con otra rama base",
+      { hub: { clave: "PAY", ramaBase: "dev" } },
+      ["Se conserva la rama `hub`", "en `AGENTS.md` de `dev`", SYNC],
+    ],
+    [
+      "una rama hub de Repo Hub con una rama base que ya no existe",
+      { hub: { clave: "PAY", ramaBase: "vieja" } },
+      ["Se conserva la rama `hub`", "en `AGENTS.md` de `main`", SYNC],
+    ],
+    [
       "una rama hub de Repo Hub y AGENTS.md al día, aunque main esté protegida",
-      { hub: HUB, agentsAlDia: true, protegida: true },
+      { hub: HUB, agentsAlDia: true, protegidas: ["main"] },
       ["Se conserva la rama `hub`", "`AGENTS.md` ya tiene el bloque de Repo Hub: no se toca", SYNC],
     ],
-  ])("%s: dice qué va a pasar", (_, cambios, pasos) => {
+  ])("%s: dice qué va a pasar", (_, { base, ...cambios }, pasos) => {
     const r = { ...REPO, ...cambios };
     expect(bloqueoDe(r)).toBeNull();
-    expect(pasosDeConexion(r).map((p) => p.texto)).toEqual(pasos.map((t) => expect.stringContaining(t)));
+    const textos = pasosDeConexion(r, base ?? r.principal).map((p) => p.texto);
+    expect(textos).toEqual(pasos.map((t) => expect.stringContaining(t)));
   });
 
   it("en un repo público avisa que el plan también lo será", () => {
-    const textos = (privado: boolean) => pasosDeConexion({ ...REPO, privado }).map((p) => p.texto);
+    const textos = (privado: boolean) => pasosDeConexion({ ...REPO, privado }, "main").map((p) => p.texto);
     expect(textos(false).join()).toContain("El repo es público, así que cualquiera puede leerlo");
     expect(textos(true).join()).not.toContain("público");
   });
@@ -127,11 +148,10 @@ describe("al terminar", () => {
     owner: "glender222",
     nombre: "mi-app",
     repoNuevo: null,
-    principal: "master",
     clave: "PAY",
     ramaBase: "master",
     hub: "creada",
-    agents: { modo: "escrito" },
+    agents: { modo: "escrito", rama: "master" },
     sync: { ramas: 2 },
   };
   const pasos = (cambios: Partial<Conexion> = {}) => pasosHechos({ ...C, ...cambios }, enlacesGithub(C));
@@ -153,7 +173,11 @@ describe("al terminar", () => {
   });
 
   it("dice qué se conservó", () => {
-    const [hub, agents, sync] = pasos({ hub: "conservada", agents: { modo: "al_dia" }, sync: { ramas: 1 } });
+    const [hub, agents, sync] = pasos({
+      hub: "conservada",
+      agents: { modo: "al_dia", rama: "master" },
+      sync: { ramas: 1 },
+    });
     expect(hub!.texto).toBe("Rama `hub` conservada, con su clave `PAY` y su plan.");
     expect(agents!.texto).toBe("`AGENTS.md` ya tenía el bloque de Repo Hub: no se tocó.");
     expect(sync!.texto).toBe("Primera sincronización: 1 rama activa.");
@@ -161,7 +185,8 @@ describe("al terminar", () => {
   });
 
   it("con la rama protegida da el bloque para copiar y el link para pegarlo", () => {
-    const manual = { modo: "manual" as const, bloque: bloqueAgentes("PAY"), url: `${R}/edit/master/AGENTS.md` };
+    const url = `${R}/edit/master/AGENTS.md`;
+    const manual = { modo: "manual" as const, rama: "master", bloque: bloqueAgentes("PAY"), url };
     const [, agents] = pasos({ agents: { ...manual, motivo: null } });
     expect(agents).toMatchObject({ bien: false, copiar: manual.bloque, link: { url: manual.url } });
     expect(agents!.texto).toContain("`master` está protegida, así que Repo Hub no escribió en ella.");

@@ -19,7 +19,7 @@ export function Configurar({
   clave: escrita,
   escribirClave,
   hub,
-  ramas = [],
+  base,
   pasos,
   plan,
   hayProyectos,
@@ -36,8 +36,8 @@ export function Configurar({
   escribirClave: (clave: string) => void;
   /** Clave y rama base de la rama hub que ya tiene el repo. No se eligen. */
   hub?: { clave: string; ramaBase: string } | null;
-  /** Ramas que pueden ser la base, con la principal primero. */
-  ramas?: string[];
+  /** La rama base y las que pueden serlo, con la principal primero. Un repo vacío no tiene ninguna. */
+  base?: { ramas: string[]; elegida: string; elegir: (rama: string) => void };
   pasos: Paso[];
   /** Con `sinCupo`, el proyecto Gratis ya está usado y este tiene que ser Team (HU-18). */
   plan: { sinCupo: boolean; team: boolean; elegirTeam: (si: boolean) => void };
@@ -86,11 +86,17 @@ export function Configurar({
                 />
               )}
             </Campo>
-            {ramas.length > 0 && (
+            {base && base.ramas.length > 0 && (
               <Campo etiqueta="Rama base" ayuda="Las demás ramas se comparan con ella.">
                 {(atributos) => (
-                  <select {...atributos} name="rama_base" defaultValue={ramas[0]} className={`${CAMPO} max-w-full`}>
-                    {ramas.map((n) => (
+                  <select
+                    {...atributos}
+                    name="rama_base"
+                    value={base.elegida}
+                    onChange={(e) => base.elegir(e.target.value)}
+                    className={`${CAMPO} max-w-full`}
+                  >
+                    {base.ramas.map((n) => (
                       <option key={n}>{n}</option>
                     ))}
                   </select>

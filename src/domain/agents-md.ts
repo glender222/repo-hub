@@ -1,6 +1,6 @@
 /**
- * Bloque de Repo Hub en el AGENTS.md de la rama principal. Se reemplaza solo lo
- * que está entre los marcadores; el resto del archivo no se toca.
+ * Bloque de Repo Hub en el AGENTS.md de la rama base. Se reemplaza solo lo que está
+ * entre los marcadores; el resto del archivo no se toca.
  */
 export const URL_MCP = "https://repo-hub.glendervargas.me/api/mcp";
 export const INICIO = "<!-- repo-hub:start -->";

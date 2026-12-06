@@ -70,8 +70,8 @@ describe("infoRepo", () => {
       privado: true,
       puedeEscribir: true,
       principal: "main",
-      protegida: false,
       ramas: ["main"],
+      protegidas: [],
       hub: null,
       agentsAlDia: false,
     });
@@ -82,7 +82,7 @@ describe("infoRepo", () => {
     expect((await infoRepo(octokit, REPO)).puedeEscribir).toBe(false);
   });
 
-  it("propone la rama principal primero, sea cual sea, y dice si está protegida", async () => {
+  it("propone la rama principal primero, sea cual sea, y dice cuáles están protegidas", async () => {
     gh = githubFalso("glender222", "pagos-app", { principal: "master" });
     server.use(...gh.handlers);
     gh.ramas.clear(); // GitHub las da en orden alfabético
@@ -91,8 +91,8 @@ describe("infoRepo", () => {
     gh.protegidas.add("master");
     expect(await infoRepo(octokit, REPO)).toMatchObject({
       principal: "master",
-      protegida: true,
       ramas: ["master", "dev"],
+      protegidas: ["master"],
     });
   });
 
@@ -110,6 +110,11 @@ describe("infoRepo", () => {
     const info = await infoRepo(octokit, REPO);
     expect(info).toMatchObject({ hub: { clave: "PAY", ramaBase: "dev" }, ramas: ["main"], agentsAlDia: false });
     gh.poner("AGENTS.md", conBloque("# Reglas\n", bloqueAgentes("PAY")), "main");
+    expect((await infoRepo(octokit, REPO)).agentsAlDia).toBe(true);
+    // Si su rama base existe, el bloque tiene que estar ahí: de ella salen las ramas de trabajo.
+    gh.poner("README.md", "x", "dev");
+    expect((await infoRepo(octokit, REPO)).agentsAlDia).toBe(false);
+    gh.poner("AGENTS.md", `${bloqueAgentes("PAY")}\n`, "dev");
     expect((await infoRepo(octokit, REPO)).agentsAlDia).toBe(true);
   });
 
@@ -159,14 +164,14 @@ describe("rama hub", () => {
   });
 });
 
-describe("AGENTS.md en la rama principal", () => {
+describe("bloque de AGENTS.md", () => {
   const asegurar = (protegida = false) =>
     asegurarAgentsMd(octokit, REPO, { rama: "main", protegida, clave: "PAY", actor: ACTOR });
 
   it("lo crea si no existe y no vuelve a escribir si ya está al día", async () => {
-    expect(await asegurar()).toEqual({ modo: "escrito" });
+    expect(await asegurar()).toEqual({ modo: "escrito", rama: "main" });
     expect(gh.contenido("AGENTS.md", "main")).toContain(INICIO);
-    expect(await asegurar()).toEqual({ modo: "al_dia" });
+    expect(await asegurar()).toEqual({ modo: "al_dia", rama: "main" });
     expect(gh.commits.filter((c) => c.ruta === "AGENTS.md")).toHaveLength(1);
   });
 
@@ -178,8 +183,13 @@ describe("AGENTS.md en la rama principal", () => {
 
   it("si main está protegida no crea rama, commit ni PR: devuelve el bloque y el link (HU-24)", async () => {
     gh.protegidas.add("main");
-    const nuevo = "https://github.com/glender222/pagos-app/new/main?filename=AGENTS.md";
-    expect(await asegurar(true)).toEqual({ modo: "manual", motivo: null, bloque: bloqueAgentes("PAY"), url: nuevo });
+    expect(await asegurar(true)).toEqual({
+      modo: "manual",
+      rama: "main",
+      motivo: null,
+      bloque: bloqueAgentes("PAY"),
+      url: "https://github.com/glender222/pagos-app/new/main?filename=AGENTS.md",
+    });
     gh.poner("AGENTS.md", "# Reglas\n", "main");
     const editar = "https://github.com/glender222/pagos-app/edit/main/AGENTS.md";
     expect(await asegurar(true)).toMatchObject({ modo: "manual", url: editar });

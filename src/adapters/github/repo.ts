@@ -2,7 +2,8 @@
  * HU-08: ramas y PRs del repo con sus archivos cambiados respecto de la rama base.
  * Una fila por rama; si tiene PR, el PR va adentro. Un PR cuya rama ya se borró
  * (mergeado) también es una fila, con los archivos del PR. Las ramas sin historia en
- * común con la base (un gh-pages, por ejemplo) no se pueden comparar y se saltan.
+ * común con la base (un gh-pages, por ejemplo) no se pueden comparar y se saltan. La
+ * base, la principal y la hub no son ramas de trabajo, tampoco como origen de un PR.
  */
 import type { Octokit } from "@octokit/rest";
 import { HubError } from "@/domain/errores";
@@ -43,7 +44,8 @@ export async function leerRamas(octokit: Octokit, repo: Repo, o: OpcionesLectura
   const ahora = (o.ahora ?? new Date()).getTime();
   const limite = ahora - o.diasActividad * DIA;
 
-  const [ramasGh, prsGh] = await Promise.all([
+  const [{ data: info }, ramasGh, prsGh] = await Promise.all([
+    octokit.repos.get(repo),
     octokit.paginate(octokit.repos.listBranches, { ...repo, per_page: 100 }),
     octokit.paginate(
       octokit.pulls.list,
@@ -64,9 +66,11 @@ export async function leerRamas(octokit: Octokit, repo: Repo, o: OpcionesLectura
     );
   }
 
+  const noSonTrabajo = [o.base, info.default_branch, RAMA_HUB];
   const prs = prsGh.filter(
     (p) =>
       p.head.repo?.full_name === `${repo.owner}/${repo.repo}` &&
+      !noSonTrabajo.includes(p.head.ref) &&
       (p.state === "open" || Date.parse(p.updated_at) >= limite),
   );
   const prDe = new Map<string, (typeof prs)[number]>();
@@ -80,7 +84,7 @@ export async function leerRamas(octokit: Octokit, repo: Repo, o: OpcionesLectura
       (f) => f.filename,
     );
 
-  const candidatas = ramasGh.filter((b) => b.name !== o.base && b.name !== RAMA_HUB);
+  const candidatas = ramasGh.filter((b) => !noSonTrabajo.includes(b.name));
   const desdeRamas = await enParalelo(candidatas, 8, async (b): Promise<Rama | null> => {
     const pr = prDe.get(b.name);
     const data = await octokit.repos

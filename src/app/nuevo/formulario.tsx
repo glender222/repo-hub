@@ -54,8 +54,9 @@ export function NuevoProyecto({
   const [elegido, setElegido] = useState(inicial);
   const [nombre, setNombre] = useState(nombreInicial ?? "");
   const [privado, setPrivado] = useState(true);
-  /** Claves escritas a mano, por repo ("" es el nuevo): no se pierden al cambiar de pestaña. */
+  /** Claves escritas a mano y ramas base elegidas, por repo ("" es el nuevo): no se pierden al cambiar de pestaña. */
   const [claves, setClaves] = useState<Record<string, string>>({});
+  const [bases, setBases] = useState<Record<string, string>>({});
   const [team, elegirTeam] = useState(false);
 
   // Al volver de GitHub (dar acceso a una organización, crear un repo ahí) la lista se pone al día.
@@ -85,6 +86,7 @@ export function NuevoProyecto({
 
   const revision = elegido?.revision;
   const repo = esNuevo ? "" : (elegido?.repo ?? "");
+  const base = bases[repo] ?? revision?.ramas[0] ?? "";
   const final = nombreDeRepo(nombre);
   const comun = {
     clave: claves[repo],
@@ -148,8 +150,12 @@ export function NuevoProyecto({
               error={existente.repo === repo ? existente.error : null}
               nombre={revision.nombre}
               hub={revision.hub !== "ajena" ? revision.hub : null}
-              ramas={revision.ramas}
-              pasos={pasosDeConexion(revision)}
+              base={{
+                ramas: revision.ramas,
+                elegida: base,
+                elegir: (rama) => setBases({ ...bases, [repo]: rama }),
+              }}
+              pasos={pasosDeConexion(revision, base)}
             >
               <input type="hidden" name="repo" value={repo} />
             </Configurar>

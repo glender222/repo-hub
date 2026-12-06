@@ -15,6 +15,10 @@ export function reposDePrueba() {
   legado.ramaTrabajo("feat/login", { autor: "ana", archivos: ["src/login.ts"], fecha });
   legado.ramaTrabajo("gh-pages", { autor: "ana", archivos: ["index.html"], fecha });
   legado.huerfanas.add("gh-pages");
+  // Se trabaja desde develop; main va delante, con lo publicado.
+  const tienda = githubFalso("glender222", "tienda");
+  tienda.poner("README.md", "x", "develop");
+  tienda.ramaTrabajo("main", { autor: "ana", archivos: ["README.md"], fecha });
   // Usa el nombre "hub" para otra cosa.
   const sitio = githubFalso("glender222", "sitio");
   sitio.poner("index.html", "x");
@@ -22,7 +26,7 @@ export function reposDePrueba() {
   const sinBase = githubFalso("glender222", "sin-base");
   sinBase.poner("docs/hub/config.yml", "clave: SIN\nrama_base: develop\n");
 
-  const todos = [pagos, legado, sitio, sinBase];
-  pagos.cuenta.push(...[legado, sitio, sinBase].flatMap((r) => r.cuenta));
-  return { pagos, handlers: [...todos.flatMap((r) => r.handlers), ...creacionDeRepos(pagos).handlers] };
+  const otros = [legado, tienda, sitio, sinBase];
+  pagos.cuenta.push(...otros.flatMap((r) => r.cuenta));
+  return { pagos, handlers: [...[pagos, ...otros].flatMap((r) => r.handlers), ...creacionDeRepos(pagos).handlers] };
 }

@@ -4,12 +4,12 @@
  * - Repo vacío: el primer commit es AGENTS.md (la Git Data API no funciona sin commits).
  * - Rama `hub` huérfana (commit sin padres) con docs/hub/config.yml, hecha con la
  *   Git Data API. Si ya existe, se reutiliza tal cual (crear el proyecto es idempotente).
- * - Bloque de Repo Hub en AGENTS.md de la rama principal, entre marcadores. Si la rama
- *   está protegida no se escribe nada: se devuelve el bloque para pegarlo a mano.
+ * - Bloque de Repo Hub en AGENTS.md de la rama base, entre marcadores. Si la rama está
+ *   protegida no se escribe nada: se devuelve el bloque para pegarlo a mano.
  */
 import type { Octokit } from "@octokit/rest";
 import { bloqueAgentes, conBloque } from "@/domain/agents-md";
-import type { ResultadoAgents, Revision } from "@/domain/conexion";
+import { ramaDeAgents, type ResultadoAgents, type Revision } from "@/domain/conexion";
 import { enlacesGithub } from "@/domain/enlaces";
 import { HubError } from "@/domain/errores";
 import { ArchivoInvalido, escribirConfig, leerConfig } from "@/domain/markdown";
@@ -31,22 +31,25 @@ export async function infoRepo(octokit: Octokit, repo: Repo): Promise<InfoRepo> 
     if (estadoHttp(e) !== 404) throw e;
     throw new HubError("NOT_FOUND", `No existe \`${repo.owner}/${repo.repo}\` o no tienes acceso`);
   });
-  const principal = ramasGh.find((b) => b.name === data.default_branch);
+  const principal = data.default_branch;
+  const posibles = ramasGh
+    .filter((b) => b.name !== RAMA_HUB)
+    .sort((a, b) => Number(b.name === principal) - Number(a.name === principal));
+  const ramas = posibles.map((b) => b.name);
   const tieneHub = ramasGh.some((b) => b.name === RAMA_HUB);
   const config = tieneHub ? await configDeHub(octokit, repo) : null;
-  const agents = config && principal ? await new RamaHub(octokit, repo, principal.name).leer(AGENTS_MD) : null;
+  const agents = config
+    ? await new RamaHub(octokit, repo, ramaDeAgents({ principal, ramas }, config.rama_base)).leer(AGENTS_MD)
+    : null;
   return {
     // Nombres canónicos de GitHub: respetan las mayúsculas y siguen un cambio de nombre.
     owner: data.owner.login,
     nombre: data.name,
     privado: data.private,
     puedeEscribir: Boolean(data.permissions?.push || data.permissions?.admin),
-    principal: data.default_branch,
-    protegida: principal?.protected ?? false,
-    ramas: ramasGh
-      .map((b) => b.name)
-      .filter((n) => n !== RAMA_HUB)
-      .sort((a, b) => Number(b === data.default_branch) - Number(a === data.default_branch)),
+    principal,
+    ramas,
+    protegidas: posibles.filter((b) => b.protected).map((b) => b.name),
     hub: config ? { clave: config.clave, ramaBase: config.rama_base } : tieneHub ? "ajena" : null,
     agentsAlDia: Boolean(
       config && agents && conBloque(agents.contenido, bloqueAgentes(config.clave)) === agents.contenido,
@@ -127,30 +130,31 @@ export async function asegurarRamaHub(
 }
 
 /**
- * Pone al día el bloque de Repo Hub en AGENTS.md de la rama principal, sin tocar el
- * resto. Nunca hace fallar la conexión: si no se puede escribir, queda para pegarlo a mano.
+ * Pone al día el bloque de Repo Hub en AGENTS.md de una rama, sin tocar el resto del
+ * archivo. Nunca hace fallar la conexión: si no se puede escribir, queda para pegarlo a mano.
  */
 export async function asegurarAgentsMd(
   octokit: Octokit,
   repo: Repo,
   p: { rama: string; protegida: boolean; clave: string; actor: Actor },
 ): Promise<ResultadoAgents> {
+  const { rama } = p;
   const bloque = bloqueAgentes(p.clave);
-  const principal = new RamaHub(octokit, repo, p.rama);
+  const archivos = new RamaHub(octokit, repo, rama);
   let existe = false;
   const manual = (motivo: string | null): ResultadoAgents => {
     const gh = enlacesGithub({ owner: repo.owner, nombre: repo.repo });
-    return { modo: "manual", motivo, bloque, url: gh.editar(p.rama, AGENTS_MD, existe) };
+    return { modo: "manual", rama, motivo, bloque, url: gh.editar(rama, AGENTS_MD, existe) };
   };
   try {
-    const actual = await principal.leer(AGENTS_MD);
+    const actual = await archivos.leer(AGENTS_MD);
     existe = actual !== null;
-    if (actual && conBloque(actual.contenido, bloque) === actual.contenido) return { modo: "al_dia" };
+    if (actual && conBloque(actual.contenido, bloque) === actual.contenido) return { modo: "al_dia", rama };
     if (p.protegida) return manual(null);
-    await principal.actualizar(AGENTS_MD, mensajeCommit("setup_agents_md", p.clave, p.actor), (a) =>
+    await archivos.actualizar(AGENTS_MD, mensajeCommit("setup_agents_md", p.clave, p.actor), (a) =>
       conBloque(a?.contenido ?? null, bloque),
     );
-    return { modo: "escrito" };
+    return { modo: "escrito", rama };
   } catch (e) {
     return manual(explicar(e));
   }

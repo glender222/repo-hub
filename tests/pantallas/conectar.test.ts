@@ -60,6 +60,7 @@ describe("elegir un repo", () => {
     expect(repos).toEqual([
       "glender222/pagos-appprivado",
       "glender222/api-legadopúblico",
+      "glender222/tiendaprivado",
       "glender222/sitioprivado",
       "glender222/sin-baseprivado",
     ]);
@@ -126,6 +127,17 @@ describe("conectar", () => {
     expect(texto(listo)).toContain(bloqueAgentes("API").replace(/\s+/g, " "));
     expect(buscar(listo, (n) => n.atributos["aria-label"] === "Copiar el bloque de AGENTS.md")).toHaveLength(1);
     expect(accionesPrimarias(listo)).toEqual(["Abrir el tablero"]);
+  });
+
+  it("con otra rama base, el bloque va en ella y la principal no cuenta como rama activa", async () => {
+    const tienda = "/nuevo?repo=glender222/tienda";
+    const listo = await enviar(tienda, await formulario(tienda), { rama_base: "develop", plan: "team" }, owner);
+    expect(buscar(listo, de("li")).map(texto)).toEqual([
+      expect.stringContaining("Rama hub creada, con la clave TIE y la rama base develop"),
+      expect.stringContaining("Bloque de Repo Hub escrito en AGENTS.md de develop"),
+      expect.stringContaining("Primera sincronización: todavía no hay ramas activas"),
+    ]);
+    expect(hrefs(listo)).toContain(`${GH}/tienda/blob/develop/AGENTS.md`);
   });
 });
 
