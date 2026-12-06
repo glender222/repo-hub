@@ -22,6 +22,8 @@
   --radius-md: 8px;
   --radius-lg: 12px;
 
+  /* Ojo: con estos nombres, max-w-md, w-sm, etc. usan este espaciado (16px), no
+     los anchos de contenedor. Para anchos máximos usar valores explícitos: max-w-[28rem]. */
   --spacing-xs: 4px;
   --spacing-sm: 8px;
   --spacing-md: 16px;

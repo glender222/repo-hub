@@ -37,7 +37,7 @@ function Login({ error }: { error?: string }) {
         <div className="aurora-blob aurora-blob-c" />
       </div>
 
-      <div className="relative z-10 w-full max-w-md">
+      <div className="relative z-10 w-full max-w-[28rem]">
         <div aria-hidden className="aurora-contorno" />
         <section
           aria-labelledby="login-titulo"
