@@ -36,12 +36,29 @@ async function pedir(ruta: string, sesion?: Sesion, opciones: RequestInit = {}):
 
 export const abrir = (ruta: string, sesion?: Sesion) => pedir(ruta, sesion);
 
-/** Envía el formulario de una pantalla como el navegador sin JavaScript. `datos` son los campos que se llenan. */
+/** Lo que manda un formulario: sus campos y los que están fuera y lo nombran con `form`. */
+export function campos(form: Nodo): [string, string][] {
+  const suyo = ({ atributos: a, ...n }: Nodo) =>
+    a.form === undefined ? dentroDe(n.padre, (x) => x === form) !== null : a.form === form.atributos.id;
+  const marcado = ({ atributos: a }: Nodo) => !["radio", "checkbox"].includes(a.type ?? "") || "checked" in a;
+  const valor = (n: Nodo) => {
+    if (n.etiqueta !== "select") return n.atributos.value ?? "";
+    const opciones = buscar(n, (x) => x.etiqueta === "option");
+    const elegida = opciones.find((o) => "selected" in o.atributos) ?? opciones[0]!;
+    return elegida.atributos.value ?? texto(elegida);
+  };
+  return buscar(
+    dentroDe(form, (x) => x.padre === null)!,
+    (n) => ["input", "select"].includes(n.etiqueta),
+  )
+    .filter((n) => n.atributos.name && suyo(n) && marcado(n))
+    .map((n) => [n.atributos.name!, valor(n)]);
+}
+
+/** Envía el formulario como el navegador sin JavaScript. `datos` son los campos que cambia la persona. */
 export function enviar(ruta: string, form: Nodo, datos: Record<string, string>, sesion?: Sesion): Promise<Nodo> {
   const body = new FormData();
-  for (const { atributos: a } of buscar(form, (n) => n.etiqueta === "input" && n.atributos.type === "hidden")) {
-    body.append(a.name!, a.value ?? "");
-  }
+  for (const [nombre, valor] of campos(form)) body.append(nombre, valor);
   for (const [nombre, valor] of Object.entries(datos)) body.set(nombre, valor);
   return pedir(ruta, sesion, { method: "POST", body });
 }

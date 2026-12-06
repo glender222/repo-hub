@@ -1,10 +1,13 @@
-/** HU-24 · Cambiar de proyecto y conectar un repo que ya tiene trabajo. */
+/** HU-24 y HU-25 · Cambiar de proyecto, conectar un repo que ya tiene trabajo y crear uno nuevo. */
+import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
+import { getDb } from "@/adapters/db/client";
+import { membresias, proyectos } from "@/adapters/db/schema";
 import { bloqueAgentes } from "@/domain/agents-md";
-import { proyectosDe } from "@/services/miembros";
+import { proyectosDe, registrarIngreso } from "@/services/miembros";
 import { crearProyecto } from "@/services/proyectos";
 import { buscar, texto, type Nodo } from "./html";
-import { abrir, accionesPrimarias, enviar, tokenCifrado, type Sesion } from "./navegador";
+import { abrir, accionesPrimarias, campos, enviar, tokenCifrado, type Sesion } from "./navegador";
 import { proyectoReal } from "./proyecto";
 
 const GH = "https://github.com/glender222";
@@ -19,6 +22,10 @@ beforeAll(async () => {
 const de = (etiqueta: string) => (n: Nodo) => n.etiqueta === etiqueta;
 const hrefs = (n: Nodo) => buscar(n, de("a")).map((a) => a.atributos.href);
 const seccion = (n: Nodo, titulo: string) => buscar(n, (x) => x.atributos["aria-label"] === titulo)[0]!;
+const pestana = (n: Nodo) => buscar(n, (x) => x.atributos["aria-pressed"] === "true").map(texto);
+const alertas = (n: Nodo) => buscar(n, (x) => x.atributos.role === "alert").map(texto);
+const formulario = async (ruta: string) =>
+  buscar(await abrir(ruta, owner), (n) => n.etiqueta === "form" && texto(n).includes("Crear proyecto"))[0]!;
 
 describe("selector de proyecto", () => {
   const selector = (n: Nodo) => buscar(n, (x) => x.atributos.id === "selector")[0];
@@ -48,6 +55,7 @@ describe("elegir un repo", () => {
 
   it("ninguno viene elegido: solo la lista, con su visibilidad", async () => {
     const pantalla = await nuevo();
+    expect(pestana(pantalla)).toEqual(["Existente"]);
     const repos = buscar(seccion(pantalla, "Repositorios de GitHub"), de("li")).map(texto);
     expect(repos).toEqual([
       "glender222/pagos-appprivado",
@@ -62,7 +70,7 @@ describe("elegir un repo", () => {
 
   it("antes de conectar se ve su rama base y qué se va a escribir", async () => {
     const pantalla = await nuevo("api-legado");
-    expect(buscar(pantalla, de("option")).map(texto)).toEqual(["master", "develop", "gh-pages"]);
+    expect(buscar(pantalla, de("option")).map(texto)).toEqual(["master", "develop", "feat/login", "gh-pages"]);
     expect(buscar(pantalla, (n) => n.atributos.name === "clave")[0]!.atributos.value).toBe("API");
     expect(buscar(seccion(pantalla, "Qué va a pasar"), de("li")).map(texto)).toEqual([
       expect.stringContaining(
@@ -90,28 +98,22 @@ describe("elegir un repo", () => {
 
 describe("conectar", () => {
   const ruta = "/nuevo?repo=glender222/api-legado";
-  const formulario = async () =>
-    buscar(await abrir(ruta, owner), (n) => n.etiqueta === "form" && texto(n).includes("Crear proyecto"))[0]!;
 
   it("sin cupo o con una clave inválida lo dice y no conecta nada", async () => {
-    const datos = { clave: "API", rama_base: "master" };
-    const sinCupo = await enviar(ruta, await formulario(), datos, owner);
-    expect(buscar(sinCupo, (n) => n.atributos.role === "alert").map(texto)).toEqual([
-      expect.stringContaining("plan Gratis"),
-    ]);
-    const invalida = await enviar(ruta, await formulario(), { ...datos, clave: "1", plan: "team" }, owner);
-    expect(texto(invalida)).toContain("La clave va en mayúsculas, empieza con letra y tiene de 2 a 10 caracteres");
+    const sinCupo = await enviar(ruta, await formulario(ruta), {}, owner);
+    expect(alertas(sinCupo)).toEqual([expect.stringContaining("plan Gratis")]);
+    const invalida = await enviar(ruta, await formulario(ruta), { clave: "1", plan: "team" }, owner);
+    expect(alertas(invalida)).toEqual(["La clave va en mayúsculas, empieza con letra y tiene de 2 a 10 caracteres"]);
     expect((await proyectosDe(owner.id)).map((p) => p.repo)).toEqual(["pagos-app", "sin-base"]);
   });
 
   it("al terminar dice qué se hizo, con links, y da el bloque que falta pegar", async () => {
-    const datos = { clave: "API", rama_base: "master", plan: "team" };
-    const listo = await enviar(ruta, await formulario(), datos, owner);
+    const listo = await enviar(ruta, await formulario(ruta), { plan: "team" }, owner);
     expect(buscar(listo, de("h1")).map(texto)).toEqual(["Listo"]);
     expect(buscar(listo, de("li")).map(texto)).toEqual([
       expect.stringContaining("Rama hub creada, con la clave API y la rama base master"),
       expect.stringContaining("master está protegida, así que Repo Hub no escribió en ella"),
-      expect.stringContaining("Primera sincronización"),
+      expect.stringContaining("Primera sincronización: 1 rama activa"),
     ]);
     expect(hrefs(listo)).toEqual(
       expect.arrayContaining([
@@ -124,15 +126,117 @@ describe("conectar", () => {
     expect(texto(listo)).toContain(bloqueAgentes("API").replace(/\s+/g, " "));
     expect(buscar(listo, (n) => n.atributos["aria-label"] === "Copiar el bloque de AGENTS.md")).toHaveLength(1);
     expect(accionesPrimarias(listo)).toEqual(["Abrir el tablero"]);
-    expect(accionesPrimarias(await abrir("/p/glender222/api-legado", owner))).toEqual(["Nuevo ítem"]);
+  });
+});
+
+describe("crear un repo", () => {
+  const ruta = "/nuevo?crear=Mi%20App";
+
+  it("con el nombre se ve cómo va a quedar y qué va a pasar; privado, salvo que se cambie", async () => {
+    const pantalla = await abrir(ruta, owner);
+    expect(pestana(pantalla)).toEqual(["Nuevo"]);
+    expect(texto(seccion(pantalla, "Repositorio"))).toContain("Se va a llamar Mi-App");
+    expect(Object.fromEntries(campos(await formulario(ruta)))).toMatchObject({
+      nombre: "Mi App",
+      visibilidad: "privado",
+      clave: "MIA",
+    });
+    expect(buscar(seccion(pantalla, "Qué va a pasar"), de("li")).map(texto)).toEqual([
+      expect.stringContaining("Se crea glender222/Mi-App, privado, en tu cuenta de GitHub"),
+      expect.stringContaining("Primer commit: AGENTS.md"),
+      expect.stringContaining("Se crea la rama hub"),
+    ]);
+    expect(accionesPrimarias(pantalla)).toEqual(["Crear proyecto"]);
+    // En una organización se crea en GitHub y se conecta como existente.
+    expect(hrefs(pantalla)).toContain("https://github.com/new?name=Mi-App&visibility=private");
+  });
+
+  it("sin nombre todavía no hay nada que crear", async () => {
+    const pantalla = await abrir("/nuevo?crear=", owner);
+    expect(pestana(pantalla)).toEqual(["Nuevo"]);
+    expect(texto(pantalla)).not.toContain("Qué va a pasar");
+    expect(accionesPrimarias(pantalla)).toEqual([]);
+  });
+
+  it("sin cupo lo dice; con el nombre en uso, ofrece conectar ese repo", async () => {
+    expect(alertas(await enviar(ruta, await formulario(ruta), {}, owner))).toEqual([
+      expect.stringContaining("plan Gratis"),
+    ]);
+    const enUso = await enviar(ruta, await formulario(ruta), { nombre: "sitio", plan: "team" }, owner);
+    expect(alertas(enUso)).toEqual(["Ya tienes un repo glender222/sitio. Elige otro nombre o conecta ese."]);
+    expect(buscar(enUso, (n) => n.atributos.href === "/nuevo?repo=glender222/sitio").map(texto)).toEqual([
+      "Conectar ese repo",
+    ]);
+    expect((await proyectosDe(owner.id)).map((p) => p.repo)).not.toContain("Mi-App");
+    expect(texto(await abrir("/nuevo", owner))).not.toContain("Mi-App");
+  });
+
+  it("al terminar dice qué se hizo, con links, y el repo ya está entre los existentes", async () => {
+    const listo = await enviar(ruta, await formulario(ruta), { plan: "team" }, owner);
+    expect(buscar(listo, de("h1")).map(texto)).toEqual(["Listo"]);
+    expect(buscar(listo, de("li")).map(texto)).toEqual([
+      "Repo privado creado en tu cuenta.",
+      expect.stringContaining("Rama hub creada, con la clave MIA y la rama base main"),
+      expect.stringContaining("Bloque de Repo Hub escrito en AGENTS.md de main"),
+      expect.stringContaining("Primera sincronización: todavía no hay ramas activas"),
+    ]);
+    expect(hrefs(listo)).toEqual(
+      expect.arrayContaining([`${GH}/Mi-App`, `${GH}/Mi-App/tree/hub`, `${GH}/Mi-App/blob/main/AGENTS.md`]),
+    );
+    expect(accionesPrimarias(listo)).toEqual(["Abrir el tablero"]);
+    expect(texto(seccion(await abrir("/nuevo", owner), "Repositorios de GitHub"))).toContain("glender222/Mi-App");
+  });
+});
+
+describe("tablero sin ítems", () => {
+  const empezar = (n: Nodo) => buscar(n, (x) => x.atributos["aria-labelledby"] === "t-empezar")[0];
+
+  it("dice por dónde empezar, con una sola acción primaria y links que llegan", async () => {
+    const base = "/p/glender222/Mi-App";
+    const pantalla = await abrir(base, owner);
+    const pasos = empezar(pantalla)!;
+    expect(buscar(pasos, de("h3")).map(texto)).toEqual([
+      "Crea el primer ítem",
+      "Conecta tu agente",
+      "Invita al equipo",
+    ]);
+    expect(accionesPrimarias(pantalla)).toEqual(["Nuevo ítem"]);
+    expect(accionesPrimarias(pasos)).toEqual(["Nuevo ítem"]);
+    expect(hrefs(pasos)).toEqual([`${base}/ajustes#mi-agente`, `${base}/ajustes#equipo`]);
+    expect(seccion(pantalla, "Columnas del tablero")).toBeUndefined();
+    const ajustes = await abrir(`${base}/ajustes`, owner);
+    const en = (id: string) => buscar(ajustes, (n) => n.atributos.id === id).map((n) => texto(buscar(n, de("h2"))[0]!));
+    expect([en("mi-agente"), en("equipo")]).toEqual([["Mi agente"], ["Equipo"]]);
+  });
+
+  it("si el repo ya tenía trabajo en marcha, ofrece empezar por sus ramas", async () => {
+    const pasos = empezar(await abrir("/p/glender222/api-legado", owner))!;
+    const ramas = buscar(pasos, (n) => n.atributos.href === "/p/glender222/api-legado/sin-vincular");
+    expect(ramas.map(texto)).toEqual(["1 rama sin ítem"]);
+  });
+
+  it("solo el owner ve cómo invitar", async () => {
+    const ana = await registrarIngreso({ githubId: 2, handle: "ana", nombre: "Ana", avatarUrl: null });
+    const [p] = await getDb().select().from(proyectos).where(eq(proyectos.repoNombre, "Mi-App"));
+    await getDb().insert(membresias).values({ proyectoId: p!.id, miembroId: ana.id });
+    const pasos = empezar(await abrir("/p/glender222/Mi-App", ana))!;
+    expect(buscar(pasos, de("h3")).map(texto)).toEqual(["Crea el primer ítem", "Conecta tu agente"]);
+  });
+
+  it("con ítems, o si nunca se pudo sincronizar, se ven las columnas", async () => {
+    for (const repo of ["pagos-app", "sin-base"]) {
+      const pantalla = await abrir(`/p/glender222/${repo}`, owner);
+      expect(empezar(pantalla)).toBeUndefined();
+      expect(seccion(pantalla, "Columnas del tablero")).toBeDefined();
+      expect(accionesPrimarias(pantalla)).toEqual(["Nuevo ítem"]);
+    }
   });
 });
 
 describe("si la primera sincronización falló", () => {
   it.each(["", "/ajustes"])("el proyecto abre%s con el motivo y un botón para reintentar", async (ruta) => {
     const pantalla = await abrir(`/p/glender222/sin-base${ruta}`, owner);
-    const aviso = buscar(pantalla, (n) => n.atributos.role === "alert");
-    expect(aviso.map(texto)).toEqual([
+    expect(alertas(pantalla)).toEqual([
       "Este proyecto todavía no se pudo sincronizar. La rama base develop no existe en glender222/sin-base. " +
         "El owner puede elegir otra en Ajustes.Reintentar",
     ]);

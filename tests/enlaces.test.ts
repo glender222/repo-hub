@@ -1,7 +1,7 @@
 /** HU-23: a qué página de GitHub lleva cada cosa. */
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { enlacesGithub } from "@/domain/enlaces";
+import { enlacesGithub, urlCrearRepo } from "@/domain/enlaces";
 import { escribirItem, leerItem, lineasDeTareas } from "@/domain/markdown";
 
 const gh = enlacesGithub({ owner: "glender222", nombre: "pagos-app" });
@@ -23,6 +23,11 @@ describe("URLs de GitHub", () => {
     ["archivo de otra rama", gh.archivoEn("main", "AGENTS.md"), `${R}/blob/main/AGENTS.md`],
     ["editar un archivo", gh.editar("release/1.0", "AGENTS.md", true), `${R}/edit/release/1.0/AGENTS.md`],
     ["archivo nuevo", gh.editar("release/1.0", "AGENTS.md", false), `${R}/new/release/1.0?filename=AGENTS.md`],
+    [
+      "crear un repo",
+      urlCrearRepo({ nombre: "mi-app", privado: true }),
+      "https://github.com/new?name=mi-app&visibility=private",
+    ],
   ])("%s", (_, url, esperada) => {
     expect(url).toBe(esperada);
   });

@@ -8,10 +8,14 @@ export function estadoHttp(e: unknown): number | undefined {
   return typeof e === "object" && e !== null && "status" in e ? Number((e as { status: unknown }).status) : undefined;
 }
 
-/** Mensaje que dio GitHub, sin el link a la documentación que le agrega Octokit. */
+type ErrorGithub = { response?: { data?: { message?: unknown; errors?: { message?: unknown }[] } } } | null;
+
+/** Mensaje que dio GitHub, con su detalle y sin el link a la documentación que le agrega Octokit. */
 export function motivoGithub(e: unknown): string | null {
-  const m = (e as { response?: { data?: { message?: unknown } } } | null)?.response?.data?.message;
-  return typeof m === "string" ? m.replace(/\s+/g, " ").trim() : null;
+  const datos = (e as ErrorGithub)?.response?.data;
+  if (typeof datos?.message !== "string") return null;
+  const detalle = Array.isArray(datos.errors) ? datos.errors.map((x) => x?.message) : [];
+  return [datos.message, ...detalle.filter((m) => typeof m === "string")].join(" ").replace(/\s+/g, " ").trim();
 }
 
 /** El motivo propio o el que da GitHub (un permiso que falta, una regla de la organización). */

@@ -1,8 +1,9 @@
 /**
- * HU-24 · Qué pasa al conectar un repo. De su revisión salen los pasos que se ven
- * antes ("Qué va a pasar") o el motivo por el que no se puede; del resultado, los que
- * se ven después ("Listo"). En los textos, lo que viene del repo va entre `comillas
- * invertidas` y la pantalla lo muestra en mono.
+ * HU-24 y HU-25 · Qué pasa al conectar un repo. De su revisión salen los pasos que se
+ * ven antes ("Qué va a pasar") o el motivo por el que no se puede; del resultado, los
+ * que se ven después ("Listo"). Un repo nuevo se crea vacío y sigue el mismo camino. En
+ * los textos, lo que viene del repo va entre `comillas invertidas` y la pantalla lo
+ * muestra en mono.
  */
 import type { EnlacesGithub } from "./enlaces";
 import type { CodigoError } from "./schemas";
@@ -61,34 +62,52 @@ export function bloqueoDe(r: Revision): Bloqueo | null {
   return null;
 }
 
+/** Nombre que acepta GitHub, a partir de lo que se escribió: "Gestión de pagos" → "Gestion-de-pagos". */
+export function nombreDeRepo(texto: string): string {
+  return texto
+    .normalize("NFD")
+    .replace(/\p{M}+/gu, "")
+    .replace(/^[^\w.-]+|[^\w.-]+$/g, "")
+    .replace(/[^\w.-]+/g, "-")
+    .slice(0, 100);
+}
+
 export type Paso = { icono: string; texto: string };
+
+const primerCommit = (principal: string | null): Paso => ({
+  icono: "description",
+  texto:
+    `Primer commit: \`AGENTS.md\`${principal ? ` en \`${principal}\`` : ""}, ` +
+    "con las instrucciones de Repo Hub para los agentes.",
+});
+
+const crearHub = (privado: boolean): Paso => ({
+  icono: "fork_right",
+  texto:
+    "Se crea la rama `hub`, sin código: solo `docs/hub/`, donde vive el plan." +
+    (privado ? "" : " El repo es público, así que cualquiera puede leerlo."),
+});
+
+/** "Qué va a pasar" al crear un repo. Su rama principal se sabe recién cuando GitHub lo crea. */
+export function pasosDeCreacion(r: { owner: string; nombre: string; privado: boolean }): Paso[] {
+  const visibilidad = r.privado ? "privado" : "público";
+  return [
+    { icono: "add_box", texto: `Se crea \`${r.owner}/${r.nombre}\`, ${visibilidad}, en tu cuenta de GitHub.` },
+    primerCommit(null),
+    crearHub(r.privado),
+  ];
+}
 
 /** "Qué va a pasar" al conectar un repo sin bloqueos. */
 export function pasosDeConexion(r: Revision): Paso[] {
-  const vacio = r.ramas.length === 0;
-  const hub: Paso =
+  if (r.ramas.length === 0) return [primerCommit(r.principal), crearHub(r.privado)];
+  return [
     r.hub && r.hub !== "ajena"
       ? {
           icono: "fork_right",
           texto: `Se conserva la rama \`hub\` que ya tiene, con su clave \`${r.hub.clave}\` y su plan.`,
         }
-      : {
-          icono: "fork_right",
-          texto:
-            "Se crea la rama `hub`, sin código: solo `docs/hub/`, donde vive el plan." +
-            (r.privado ? "" : " El repo es público, así que cualquiera puede leerlo."),
-        };
-  if (vacio) {
-    return [
-      {
-        icono: "description",
-        texto: `Primer commit: \`AGENTS.md\` en \`${r.principal}\`, con las instrucciones de Repo Hub para los agentes.`,
-      },
-      hub,
-    ];
-  }
-  return [
-    hub,
+      : crearHub(r.privado),
     {
       icono: "description",
       texto: r.agentsAlDia
@@ -111,6 +130,8 @@ export type ResultadoAgents =
 export type Conexion = {
   owner: string;
   nombre: string;
+  /** Si el repo lo creó Repo Hub, con qué visibilidad. */
+  repoNuevo: { privado: boolean } | null;
   principal: string;
   clave: string;
   ramaBase: string;
@@ -129,7 +150,17 @@ export type PasoHecho = Paso & {
 /** "Listo": qué se hizo, con sus links, y qué falta. */
 export function pasosHechos(c: Conexion, gh: EnlacesGithub): PasoHecho[] {
   const a = c.agents;
+  const creado: PasoHecho[] = c.repoNuevo
+    ? [
+        {
+          icono: "add_box",
+          bien: true,
+          texto: `Repo ${c.repoNuevo.privado ? "privado" : "público"} creado en tu cuenta.`,
+        },
+      ]
+    : [];
   return [
+    ...creado,
     {
       icono: "fork_right",
       bien: true,

@@ -6,6 +6,10 @@ import type { Rama } from "./vista";
 /** Escapa cada tramo y conserva las barras. */
 const segmentos = (ruta: string) => ruta.split("/").map(encodeURIComponent).join("/");
 
+/** Formulario de GitHub para crear un repo, con los datos puestos: ahí se puede elegir una organización. */
+export const urlCrearRepo = (r: { nombre: string; privado: boolean }) =>
+  `https://github.com/new?name=${encodeURIComponent(r.nombre)}&visibility=${r.privado ? "private" : "public"}`;
+
 export function enlacesGithub(r: { owner: string; nombre: string }) {
   const repo = `https://github.com/${segmentos(`${r.owner}/${r.nombre}`)}`;
   const pr = (numero: number) => `${repo}/pull/${numero}`;

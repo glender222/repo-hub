@@ -1,33 +1,46 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { auth, tokenRepoCifrado } from "@/auth";
+import { auth } from "@/auth";
 import { Icono, LogoGithub } from "@/components/icono";
 import { BOTON_PRIMARIO } from "@/components/ui";
 import { enElLimite } from "@/domain/planes";
 import { getEnv } from "@/env";
 import { ultimoProyecto } from "@/services/miembros";
 import { proyectosGratisDe } from "@/services/planes";
-import { reposDisponibles } from "@/services/proyectos";
 import { salir } from "../acciones";
-import { pedirAccesoARepos, revisar } from "./acciones";
+import { misRepos, pedirAccesoARepos, revisar } from "./acciones";
 import { Titulo, NuevoProyecto } from "./formulario";
 
 export const metadata: Metadata = { title: "Nuevo proyecto — Repo Hub" };
 
-/** Conectar un repo (HU-02, HU-24). `?repo=dueño/nombre` lo trae elegido. */
+/**
+ * Conectar un repo (HU-02, HU-24) o crearlo (HU-25). `?repo=dueño/nombre` lo trae
+ * elegido y `?crear=nombre` abre "Nuevo" con ese nombre.
+ */
 export default async function PaginaNuevo({ searchParams }: PageProps<"/nuevo">) {
   const sesion = await auth();
   if (!sesion?.user?.miembroId) redirect("/");
-  const { repo } = await searchParams;
-  const token = await tokenRepoCifrado();
+  const { repo, crear } = await searchParams;
   const [ultimo, gratis, repos, revisado] = await Promise.all([
     ultimoProyecto(sesion.user.miembroId),
     proyectosGratisDe(sesion.user.miembroId),
-    // Si el token se revocó en GitHub, se vuelve a pedir el acceso.
-    token ? reposDisponibles(token).catch(() => null) : null,
-    token && typeof repo === "string" ? revisar(repo) : null,
+    // Sin lista (por ejemplo, si el token se revocó en GitHub) se vuelve a pedir el acceso.
+    misRepos(),
+    typeof repo === "string" ? revisar(repo) : null,
   ]);
+
+  const aviso = !ultimo && (
+    <div className="flex items-center gap-sm rounded-md border border-border bg-surface px-md py-sm text-text-muted">
+      <Icono nombre="info" className="shrink-0 text-[18px]" />
+      <p className="text-label-sm">
+        Aún no tienes proyectos. Crea el primero aquí, o abre el link de invitación que te enviaron.{" "}
+        <Link href="/demo" className="underline underline-offset-4 hover:text-text">
+          Ver la demo
+        </Link>
+      </p>
+    </div>
+  );
 
   return (
     <div className="flex min-h-screen w-full flex-col">
@@ -47,28 +60,21 @@ export default async function PaginaNuevo({ searchParams }: PageProps<"/nuevo">)
       </header>
 
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-lg px-lg py-xl">
-        {!ultimo && (
-          <div className="flex items-center gap-sm rounded-md border border-border bg-surface px-md py-sm text-text-muted">
-            <Icono nombre="info" className="shrink-0 text-[18px]" />
-            <p className="text-label-sm">
-              Aún no tienes proyectos. Crea uno conectando un repositorio, o abre el link de invitación que te enviaron.{" "}
-              <Link href="/demo" className="underline underline-offset-4 hover:text-text">
-                Ver la demo
-              </Link>
-            </p>
-          </div>
-        )}
-
         {repos ? (
           <NuevoProyecto
+            key={`${repo}|${crear}`}
+            aviso={aviso}
+            yo={sesion.user.handle}
             repos={repos}
             elegido={revisado && typeof repo === "string" ? { repo, ...revisado } : null}
+            nombre={typeof crear === "string" ? crear : null}
             hayProyectos={Boolean(ultimo)}
             sinCupo={enElLimite("gratis", "proyectos", gratis)}
             permisosGithub={`https://github.com/settings/connections/applications/${getEnv().AUTH_GITHUB_ID}`}
           />
         ) : (
           <>
+            {aviso}
             <Titulo />
             <section className="flex flex-col items-start gap-md rounded-lg border border-border bg-surface p-md">
               <h2 className="w-full border-b border-border pb-sm font-headline text-headline-md">Repositorio</h2>

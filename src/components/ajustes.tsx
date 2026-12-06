@@ -8,9 +8,20 @@ import { CambiarPlan, Invitar } from "./editor/plan";
 import type { Editor } from "./editor/tipos";
 import { LinkGithub, Mono } from "./ui";
 
-function Tarjeta({ titulo, extra, children }: { titulo: ReactNode; extra?: ReactNode; children: ReactNode }) {
+function Tarjeta({
+  id,
+  titulo,
+  extra,
+  children,
+}: {
+  /** Para llegar directo desde otra pantalla. */
+  id?: string;
+  titulo: ReactNode;
+  extra?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <section className="flex flex-col gap-md rounded-lg border border-border bg-surface p-md">
+    <section id={id} className="flex scroll-mt-lg flex-col gap-md rounded-lg border border-border bg-surface p-md">
       <header className="flex items-center justify-between gap-sm border-b border-border pb-sm">
         <h2 className="font-headline text-headline-md">{titulo}</h2>
         {extra}
@@ -117,6 +128,7 @@ export function Ajustes({
         </Tarjeta>
 
         <Tarjeta
+          id="equipo"
           titulo="Equipo"
           extra={
             <span className="text-label-sm text-text-muted tabular-nums">
@@ -147,7 +159,7 @@ export function Ajustes({
           <Invitar editor={editor} lleno={enElLimite(plan, "miembros", datos.miembros.length)} />
         </Tarjeta>
 
-        <Tarjeta titulo="Mi agente">
+        <Tarjeta id="mi-agente" titulo="Mi agente">
           <MiAgente editor={editor} url={urlMcp} tokens={tokens} productos={productos} />
         </Tarjeta>
 

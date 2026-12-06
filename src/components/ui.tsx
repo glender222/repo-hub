@@ -216,4 +216,4 @@ export const BOTON_DISCRETO =
 
 /** Una sola por pantalla (DESIGN.md). Un diálogo cuenta como otra pantalla. */
 export const BOTON_PRIMARIO =
-  "inline-flex items-center justify-center gap-sm rounded-md bg-primary px-md py-sm text-label-sm text-on-primary transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex items-center justify-center gap-sm rounded-md border border-primary bg-primary px-md py-sm text-label-sm text-on-primary transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60";

@@ -13,9 +13,10 @@
  * HU-24: `principal` es la rama por defecto y `vacio` un repo sin commits, con las
  * respuestas reales de GitHub; `protegidas` son ramas con reglas y `huerfanas`, ramas
  * sin historia en común con la base.
+ * HU-25: `creacionDeRepos(gh)` agrega POST /user/repos.
  */
 import { createHash } from "node:crypto";
-import { http, HttpResponse } from "msw";
+import { getResponse, http, HttpResponse, type PathParams } from "msw";
 
 type Entrada = { contenido: string; sha: string };
 export type Commit = {
@@ -413,4 +414,44 @@ export function githubFalso(
     interferir: (r: string, veces: number, en = "hub") => interferencias.set(`${en}:${r}`, veces),
     contenido: (r: string, en = "hub") => ramas.get(en)?.get(r)?.contenido,
   };
+}
+
+type RepoFalso = ReturnType<typeof githubFalso>;
+
+/**
+ * Crear repos en la cuenta de `gh`. Quedan vacíos, como los deja GitHub, y responden
+ * igual que los demás. Cualquier otro repo del mismo dueño no existe: va al final.
+ */
+export function creacionDeRepos(gh: RepoFalso, owner = "glender222") {
+  const creados = new Map<string, RepoFalso>();
+  const responder = async ({ request, params }: { request: Request; params: PathParams }) => {
+    const repo = creados.get(String(params.repo));
+    if (!repo) return HttpResponse.json({ message: "Not Found" }, { status: 404 });
+    const respuesta = await getResponse(repo.handlers, request);
+    if (!respuesta) throw new Error(`El GitHub falso no tiene ${request.method} ${request.url}`);
+    return respuesta;
+  };
+  const handlers = [
+    http.post("https://api.github.com/user/repos", async ({ request }) => {
+      const b = (await request.json()) as { name: string; private?: boolean };
+      if (gh.cuenta.some((r) => r.full_name.toLowerCase() === `${owner}/${b.name}`.toLowerCase())) {
+        const error = { resource: "Repository", code: "custom", field: "name" };
+        return HttpResponse.json(
+          {
+            message: "Repository creation failed.",
+            errors: [{ ...error, message: "name already exists on this account" }],
+          },
+          { status: 422 },
+        );
+      }
+      const nuevo = githubFalso(owner, b.name, { vacio: true });
+      nuevo.info.private = b.private ?? false;
+      creados.set(b.name, nuevo);
+      gh.cuenta.unshift(...nuevo.cuenta);
+      return HttpResponse.json({ owner: { login: owner }, ...nuevo.info }, { status: 201 });
+    }),
+    http.all(`https://api.github.com/repos/${owner}/:repo`, responder),
+    http.all(`https://api.github.com/repos/${owner}/:repo/*`, responder),
+  ];
+  return { creados, handlers };
 }

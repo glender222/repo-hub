@@ -37,6 +37,7 @@ export function ModalItem({
   boton: "nuevo" | "editar";
 }) {
   const dialogo = useRef<HTMLDialogElement>(null);
+  const campoTitulo = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const [pendiente, iniciar] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -56,6 +57,8 @@ export function ModalItem({
   function abrir() {
     setError(null);
     dialogo.current?.showModal();
+    // El navegador enfoca el primer botón, que es Cerrar.
+    campoTitulo.current?.focus();
   }
   function cerrar() {
     dialogo.current?.close();
@@ -137,8 +140,8 @@ export function ModalItem({
             </label>
             <input
               id="item-titulo"
+              ref={campoTitulo}
               required
-              autoFocus
               value={titulo}
               onChange={(e) => setTitulo(e.target.value)}
               className={CAMPO}

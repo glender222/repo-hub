@@ -6,6 +6,7 @@ import { RUTAS } from "@/domain/rutas";
 import { haceCuanto, plural, tablero, type ItemResumen, type Proyecto } from "@/domain/vista";
 import { AvisoCruce } from "./aviso-cruce";
 import { Icono } from "./icono";
+import { PrimerosPasos } from "./primeros-pasos";
 import {
   Avatar,
   BadgeAgente,
@@ -112,6 +113,17 @@ export function Tablero({
 }) {
   const t = tablero(proyecto);
   const { datos } = proyecto;
+  // Sin una sincronización buena no se sabe si el plan está vacío: se ve el motivo arriba.
+  const vacio = datos.items.length === 0 && datos.ultimaSync !== null;
+  const nuevoItem =
+    editor && siguienteId ? (
+      <ModalItem editor={editor} items={datos.items} siguienteId={siguienteId} boton="nuevo" />
+    ) : (
+      <button type="button" disabled title="Demo de solo lectura" className={BOTON_PRIMARIO}>
+        <Icono nombre="add" className="text-[16px]" />
+        Nuevo ítem
+      </button>
+    );
   return (
     <>
       <header className="flex flex-wrap items-center justify-between gap-md border-b border-border pb-md">
@@ -139,61 +151,63 @@ export function Tablero({
               Sincronizar
             </button>
           )}
-          {editor && siguienteId ? (
-            <ModalItem editor={editor} items={datos.items} siguienteId={siguienteId} boton="nuevo" />
-          ) : (
-            <button type="button" disabled title="Demo de solo lectura" className={BOTON_PRIMARIO}>
-              <Icono nombre="add" className="text-[16px]" />
-              Nuevo ítem
-            </button>
-          )}
+          {!vacio && nuevoItem}
         </div>
       </header>
 
       <AvisosDeCruce proyecto={proyecto} base={base} editor={editor} />
 
-      <div className="flex flex-col gap-sm">
-        {t.canceladas.length > 0 && (
-          <div className="flex justify-end">
-            <Link
-              href={verCanceladas ? base : `${base}?canceladas=1`}
-              className="text-label-sm text-text-muted tabular-nums transition-colors hover:text-text"
-            >
-              {verCanceladas ? "Ocultar canceladas" : `Ver canceladas (${t.canceladas.length})`}
-            </Link>
-          </div>
-        )}
-
-        <section
-          aria-label="Columnas del tablero"
-          className={`grid items-start gap-md ${verCanceladas ? "grid-cols-5" : "grid-cols-4"}`}
-        >
-          {[
-            ...t.columnas,
-            ...(verCanceladas ? [{ estado: "cancelada" as const, titulo: "Cancelada", items: t.canceladas }] : []),
-          ].map((c) => (
-            <div key={c.estado} className="flex flex-col gap-md">
-              <div className="flex items-center justify-between px-xs">
-                <div className="flex items-center gap-sm">
-                  <Icono
-                    nombre={ESTADO_ITEM[c.estado].icono}
-                    className={`text-[16px] ${ESTADO_ITEM[c.estado].color}`}
-                  />
-                  <h2 className="font-headline text-headline-md">{c.titulo}</h2>
-                </div>
-                <span className="inline-flex items-center justify-center rounded-full border border-border bg-surface-raised px-sm py-xs text-label-sm text-text-muted tabular-nums">
-                  {c.items.length}
-                </span>
-              </div>
-              <div className="flex flex-col gap-md">
-                {c.items.map((i) => (
-                  <Tarjeta key={i.id} item={i} proyecto={proyecto} base={base} />
-                ))}
-              </div>
+      {vacio ? (
+        <PrimerosPasos
+          base={base}
+          nuevoItem={nuevoItem}
+          ramas={proyecto.sinVincular.length}
+          esOwner={Boolean(editor?.esOwner)}
+        />
+      ) : (
+        <div className="flex flex-col gap-sm">
+          {t.canceladas.length > 0 && (
+            <div className="flex justify-end">
+              <Link
+                href={verCanceladas ? base : `${base}?canceladas=1`}
+                className="text-label-sm text-text-muted tabular-nums transition-colors hover:text-text"
+              >
+                {verCanceladas ? "Ocultar canceladas" : `Ver canceladas (${t.canceladas.length})`}
+              </Link>
             </div>
-          ))}
-        </section>
-      </div>
+          )}
+
+          <section
+            aria-label="Columnas del tablero"
+            className={`grid items-start gap-md ${verCanceladas ? "grid-cols-5" : "grid-cols-4"}`}
+          >
+            {[
+              ...t.columnas,
+              ...(verCanceladas ? [{ estado: "cancelada" as const, titulo: "Cancelada", items: t.canceladas }] : []),
+            ].map((c) => (
+              <div key={c.estado} className="flex flex-col gap-md">
+                <div className="flex items-center justify-between px-xs">
+                  <div className="flex items-center gap-sm">
+                    <Icono
+                      nombre={ESTADO_ITEM[c.estado].icono}
+                      className={`text-[16px] ${ESTADO_ITEM[c.estado].color}`}
+                    />
+                    <h2 className="font-headline text-headline-md">{c.titulo}</h2>
+                  </div>
+                  <span className="inline-flex items-center justify-center rounded-full border border-border bg-surface-raised px-sm py-xs text-label-sm text-text-muted tabular-nums">
+                    {c.items.length}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-md">
+                  {c.items.map((i) => (
+                    <Tarjeta key={i.id} item={i} proyecto={proyecto} base={base} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </section>
+        </div>
+      )}
     </>
   );
 }

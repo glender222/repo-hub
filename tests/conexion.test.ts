@@ -1,7 +1,15 @@
-/** HU-24 · Qué se ve antes y después de conectar cada tipo de repo. */
+/** HU-24 y HU-25 · Qué se ve antes y después de conectar cada tipo de repo, o de crear uno. */
 import { describe, expect, it } from "vitest";
 import { bloqueAgentes } from "@/domain/agents-md";
-import { bloqueoDe, pasosDeConexion, pasosHechos, type Conexion, type Revision } from "@/domain/conexion";
+import {
+  bloqueoDe,
+  nombreDeRepo,
+  pasosDeConexion,
+  pasosDeCreacion,
+  pasosHechos,
+  type Conexion,
+  type Revision,
+} from "@/domain/conexion";
 import { enlacesGithub } from "@/domain/enlaces";
 
 const R = "https://github.com/glender222/mi-app";
@@ -87,10 +95,38 @@ describe("antes de conectar", () => {
   });
 });
 
+describe("antes de crear un repo", () => {
+  it("dice qué va a pasar: el repo, el primer commit y la rama hub", () => {
+    const textos = (privado: boolean) =>
+      pasosDeCreacion({ owner: "glender222", nombre: "mi-app", privado }).map((p) => p.texto);
+    expect(textos(true)).toEqual([
+      "Se crea `glender222/mi-app`, privado, en tu cuenta de GitHub.",
+      "Primer commit: `AGENTS.md`, con las instrucciones de Repo Hub para los agentes.",
+      "Se crea la rama `hub`, sin código: solo `docs/hub/`, donde vive el plan.",
+    ]);
+    expect(textos(false)[0]).toContain("`glender222/mi-app`, público,");
+    expect(textos(false)[2]).toContain("El repo es público, así que cualquiera puede leerlo");
+  });
+
+  it.each([
+    ["mi-app", "mi-app"],
+    ["mi-", "mi-"],
+    ["  Mi App  ", "Mi-App"],
+    ["Gestión de años", "Gestion-de-anos"],
+    ["¿pagos/cobros?", "pagos-cobros"],
+    [".github", ".github"],
+    ["a".repeat(120), "a".repeat(100)],
+    [" ¿? ", ""],
+  ])("el nombre %j queda como %j", (texto, nombre) => {
+    expect(nombreDeRepo(texto)).toBe(nombre);
+  });
+});
+
 describe("al terminar", () => {
   const C: Conexion = {
     owner: "glender222",
     nombre: "mi-app",
+    repoNuevo: null,
     principal: "master",
     clave: "PAY",
     ramaBase: "master",
@@ -106,6 +142,14 @@ describe("al terminar", () => {
       [true, "Bloque de Repo Hub escrito en `AGENTS.md` de `master`.", `${R}/blob/master/AGENTS.md`],
       [true, "Primera sincronización: 2 ramas activas.", undefined],
     ]);
+  });
+
+  it("si Repo Hub creó el repo, también lo dice", () => {
+    expect(pasos({ repoNuevo: { privado: true } }).map((p) => p.texto)).toEqual([
+      "Repo privado creado en tu cuenta.",
+      ...pasos().map((p) => p.texto),
+    ]);
+    expect(pasos({ repoNuevo: { privado: false } })[0]!.texto).toBe("Repo público creado en tu cuenta.");
   });
 
   it("dice qué se conservó", () => {

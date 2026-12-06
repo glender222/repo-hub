@@ -1,5 +1,5 @@
 /**
- * HU-02 y HU-24: crear un proyecto conectando un repo de GitHub.
+ * HU-02, HU-24 y HU-25: crear un proyecto conectando un repo de GitHub, que ya existe o se crea acá.
  * Solo el owner da el token con scope repo; queda cifrado en `proyectos`.
  */
 import "server-only";
@@ -9,10 +9,10 @@ import { descifrar } from "@/adapters/crypto";
 import { getDb } from "@/adapters/db/client";
 import { membresias, miembros, proyectos } from "@/adapters/db/schema";
 import { explicar } from "@/adapters/errores";
-import { asegurarAgentsMd, asegurarRamaHub, infoRepo, iniciarRepo } from "@/adapters/github/bootstrap";
+import { asegurarAgentsMd, asegurarRamaHub, crearRepo, infoRepo, iniciarRepo } from "@/adapters/github/bootstrap";
 import { octokitCon } from "@/adapters/github/cliente";
 import { RamaHub, type Repo } from "@/adapters/github/rama-hub";
-import { bloqueoDe, type Conexion, type Revision } from "@/domain/conexion";
+import { bloqueoDe, nombreDeRepo, type Conexion, type Revision } from "@/domain/conexion";
 import { HubError } from "@/domain/errores";
 import { exigirCupo, type Plan } from "@/domain/planes";
 import { Clave, Config } from "@/domain/schemas";
@@ -67,19 +67,24 @@ export async function revisarRepo(p: { miembroId: number; repo: string; tokenCif
   return revisar(octokitDe(p.tokenCifrado), leerNombre(p.repo), p.miembroId);
 }
 
+function leerClave(texto: string): string {
+  const clave = Clave.safeParse(texto.trim().toUpperCase());
+  if (clave.success) return clave.data;
+  throw new HubError("VALIDATION", "La clave va en mayúsculas, empieza con letra y tiene de 2 a 10 caracteres");
+}
+
 /** Config de la rama hub que se va a crear: la clave y la rama base que eligió el owner. */
 function configInicial(r: Revision, p: { clave: string; ramaBase?: string }): Config {
-  const clave = Clave.safeParse(p.clave.trim().toUpperCase());
-  if (!clave.success) {
-    throw new HubError("VALIDATION", "La clave va en mayúsculas, empieza con letra y tiene de 2 a 10 caracteres");
-  }
+  const clave = leerClave(p.clave);
   const base = p.ramaBase || r.principal;
   const posibles = r.ramas.length ? r.ramas : [r.principal];
   if (!posibles.includes(base)) {
     throw new HubError("VALIDATION", `No existe la rama \`${base}\` en \`${r.owner}/${r.nombre}\``);
   }
-  return Config.parse({ clave: clave.data, rama_base: base });
+  return Config.parse({ clave, rama_base: base });
 }
+
+export type ProyectoCreado = { owner: string; nombre: string; conexion: Conexion | null };
 
 /**
  * Conecta un repo: rama hub, AGENTS.md, proyecto y primera sincronización. Se puede
@@ -93,7 +98,7 @@ export async function crearProyecto(p: {
   ramaBase?: string;
   plan: Plan;
   tokenCifrado: string;
-}): Promise<{ owner: string; nombre: string; conexion: Conexion | null }> {
+}): Promise<ProyectoCreado> {
   const octokit = octokitDe(p.tokenCifrado);
   const r = await revisar(octokit, leerNombre(p.repo), p.miembro.id);
   const { owner, nombre, principal } = r;
@@ -151,6 +156,7 @@ export async function crearProyecto(p: {
     conexion: {
       owner,
       nombre,
+      repoNuevo: null,
       principal,
       clave: config.clave,
       ramaBase: config.rama_base,
@@ -159,4 +165,38 @@ export async function crearProyecto(p: {
       sync,
     },
   };
+}
+
+/**
+ * HU-25: crea el repo en la cuenta del owner y lo conecta por el mismo camino que
+ * cualquier repo vacío. Lo que se puede saber antes (nombre, clave y cupo) se revisa
+ * sin llamar a GitHub. Si el repo ya existe, o se creó y falló el resto, el error lo
+ * lleva en `detalle.repo`: la conexión se termina eligiéndolo como existente.
+ */
+export async function crearRepoYProyecto(p: {
+  miembro: { id: number; handle: string };
+  nombre: string;
+  privado: boolean;
+  clave: string;
+  plan: Plan;
+  tokenCifrado: string;
+}): Promise<ProyectoCreado> {
+  const { privado, ...datos } = p;
+  const nombre = nombreDeRepo(p.nombre);
+  if (!nombre) throw new HubError("VALIDATION", "Escribe un nombre para el repo");
+  leerClave(p.clave);
+  exigirCupo(p.plan, "proyectos", await proyectosGratisDe(p.miembro.id));
+
+  const creado = await crearRepo(octokitDe(p.tokenCifrado), { nombre, privado });
+  if (!creado) {
+    const repo = `${p.miembro.handle}/${nombre}`;
+    throw new HubError("CONFLICT", `Ya tienes un repo \`${repo}\`. Elige otro nombre o conecta ese.`, { repo });
+  }
+  const repo = `${creado.owner}/${creado.repo}`;
+  try {
+    const r = await crearProyecto({ ...datos, repo });
+    return { ...r, conexion: r.conexion && { ...r.conexion, repoNuevo: { privado } } };
+  } catch (e) {
+    throw new HubError("CONFLICT", `Se creó \`${repo}\`, pero no se terminó de conectar. ${explicar(e)}`, { repo });
+  }
 }

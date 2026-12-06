@@ -1,6 +1,6 @@
 /**
- * Preparar un repo para Repo Hub (HU-02, HU-24).
- * - `infoRepo` lo revisa sin escribir nada.
+ * Preparar un repo para Repo Hub (HU-02, HU-24, HU-25).
+ * - `infoRepo` lo revisa sin escribir nada; `crearRepo` crea uno vacío.
  * - Repo vacío: el primer commit es AGENTS.md (la Git Data API no funciona sin commits).
  * - Rama `hub` huérfana (commit sin padres) con docs/hub/config.yml, hecha con la
  *   Git Data API. Si ya existe, se reutiliza tal cual (crear el proyecto es idempotente).
@@ -15,7 +15,7 @@ import { HubError } from "@/domain/errores";
 import { ArchivoInvalido, escribirConfig, leerConfig } from "@/domain/markdown";
 import { RUTAS } from "@/domain/rutas";
 import { HUB_BOT, type Actor, type Config } from "@/domain/schemas";
-import { estadoHttp, explicar } from "../errores";
+import { estadoHttp, explicar, motivoGithub } from "../errores";
 import { mensajeCommit, RAMA_HUB, RamaHub, type Repo } from "./rama-hub";
 
 const AGENTS_MD = "AGENTS.md";
@@ -61,6 +61,17 @@ async function configDeHub(octokit: Octokit, repo: Repo): Promise<Config | null>
     return a && leerConfig(a.contenido);
   } catch (e) {
     if (e instanceof ArchivoInvalido) return null;
+    throw e;
+  }
+}
+
+/** Crea un repo vacío en la cuenta del token, o null si ya hay uno con ese nombre. */
+export async function crearRepo(octokit: Octokit, r: { nombre: string; privado: boolean }): Promise<Repo | null> {
+  try {
+    const { data } = await octokit.repos.createForAuthenticatedUser({ name: r.nombre, private: r.privado });
+    return { owner: data.owner.login, repo: data.name };
+  } catch (e) {
+    if (estadoHttp(e) === 422 && motivoGithub(e)?.includes("already exists")) return null;
     throw e;
   }
 }

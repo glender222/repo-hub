@@ -1,11 +1,13 @@
 /**
- * HU-02 y HU-24 (conectar un repo) y lectura del tablero, contra PostgreSQL real y GitHub falso.
+ * HU-02, HU-24 y HU-25 (conectar un repo o crearlo) y lectura del tablero, contra PostgreSQL real y GitHub falso.
  * Corre con TEST_DATABASE=1 (en la CI hay un PostgreSQL de servicio).
  */
 import { sql } from "drizzle-orm";
+import { http, HttpResponse } from "msw";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { cifrar } from "@/adapters/crypto";
 import { cerrarDb, getDb } from "@/adapters/db/client";
+import { bloqueoDe } from "@/domain/conexion";
 import { escribirItem, leerConfig } from "@/domain/markdown";
 import { getEnv } from "@/env";
 import { contextoDe } from "@/services/contexto";
@@ -13,8 +15,8 @@ import { proyectosDe, registrarIngreso, ultimoProyecto } from "@/services/miembr
 import { updateConfig } from "@/services/ramas";
 import { sincronizar } from "@/services/sincronizacion";
 import { cargarProyecto } from "@/services/lectura";
-import { crearProyecto, reposDisponibles, revisarRepo } from "@/services/proyectos";
-import { githubFalso } from "./github-falso";
+import { crearProyecto, crearRepoYProyecto, reposDisponibles, revisarRepo } from "@/services/proyectos";
+import { creacionDeRepos, githubFalso } from "./github-falso";
 import { server } from "./setup";
 
 describe.runIf(process.env.TEST_DATABASE)("proyectos (integración)", () => {
@@ -316,6 +318,99 @@ describe.runIf(process.env.TEST_DATABASE)("proyectos (integración)", () => {
         { owner: "glender222", repo: "pagos-app" },
       ]);
       expect(await proyectosDe(ana.id)).toEqual([{ owner: "ana", repo: "ajeno" }]);
+    });
+  });
+
+  describe("HU-25 · crear un repo nuevo", () => {
+    let creados: ReturnType<typeof creacionDeRepos>["creados"];
+    beforeEach(() => {
+      const cuenta = creacionDeRepos(gh);
+      creados = cuenta.creados;
+      server.use(...gh.handlers, ...cuenta.handlers);
+    });
+
+    type Datos = Partial<Parameters<typeof crearRepoYProyecto>[0]>;
+    const crear = (miembro: { id: number; handle: string }, datos: Datos = {}) =>
+      crearRepoYProyecto({
+        miembro,
+        nombre: "mi-app",
+        privado: true,
+        clave: "MIA",
+        plan: "gratis",
+        tokenCifrado: token,
+        ...datos,
+      });
+
+    it.each([true, false])("privado %s: crea el repo, AGENTS.md y la rama hub, en ese orden", async (privado) => {
+      const m = await owner();
+      const r = await crear(m, { nombre: "Mi app", privado });
+      expect(r).toMatchObject({ owner: "glender222", nombre: "Mi-app" });
+      expect(r.conexion).toMatchObject({
+        repoNuevo: { privado },
+        clave: "MIA",
+        ramaBase: "main",
+        hub: "creada",
+        agents: { modo: "escrito" },
+        sync: { ramas: 0 },
+      });
+      const repo = creados.get("Mi-app")!;
+      expect(repo.info.private).toBe(privado);
+      // La rama hub es huérfana: su commit no tiene padres.
+      expect(repo.commits.map((c) => [c.rama, c.ruta, c.padres])).toEqual([
+        ["main", "AGENTS.md", undefined],
+        ["hub", "docs/hub/config.yml", []],
+      ]);
+      const c = await cargarProyecto("glender222", "Mi-app", m);
+      expect(c).toMatchObject({ errorSync: null, invalidos: [], externas: [], rol: "owner" });
+    });
+
+    it("sin cupo, sin nombre o con una clave inválida no llega a llamar a GitHub", async () => {
+      const m = await owner();
+      await crear(m, { nombre: "primero" });
+      server.resetHandlers(); // sin GitHub falso, cualquier llamada falla de otra forma
+      await expect(crear(m)).rejects.toMatchObject({ code: "NOT_ALLOWED", detalle: { limite: "proyectos" } });
+      await expect(crear(m, { plan: "team", nombre: " ¿? " })).rejects.toMatchObject({ code: "VALIDATION" });
+      await expect(crear(m, { plan: "team", clave: "1" })).rejects.toMatchObject({ code: "VALIDATION" });
+      expect([...creados.keys()]).toEqual(["primero"]);
+      expect(await proyectosDe(m.id)).toEqual([{ owner: "glender222", repo: "primero" }]);
+    });
+
+    it("con el nombre en uso lo dice, no crea nada y deja conectar ese repo", async () => {
+      const m = await owner();
+      await expect(crear(m, { nombre: "Pagos-App" })).rejects.toMatchObject({
+        code: "CONFLICT",
+        message: "Ya tienes un repo `glender222/Pagos-App`. Elige otro nombre o conecta ese.",
+        detalle: { repo: "glender222/Pagos-App" },
+      });
+      expect(creados.size).toBe(0);
+      expect(gh.commits).toEqual([]);
+      expect(await proyectosDe(m.id)).toEqual([]);
+    });
+
+    it.each([
+      ["el primer commit", "put", "contents/AGENTS.md", "escrito"],
+      ["la rama hub", "post", "git/refs", "al_dia"],
+    ] as const)("si falla %s, el repo se termina de conectar como existente", async (_, metodo, ruta, agents) => {
+      const falla = () => HttpResponse.json({ message: "Repository rule violations found" }, { status: 403 });
+      server.use(http[metodo](`https://api.github.com/repos/glender222/mi-app/${ruta}`, falla, { once: true }));
+      const m = await owner();
+      await expect(crear(m)).rejects.toMatchObject({
+        code: "CONFLICT",
+        message:
+          "Se creó `glender222/mi-app`, pero no se terminó de conectar. " +
+          "GitHub respondió: Repository rule violations found.",
+        detalle: { repo: "glender222/mi-app" },
+      });
+      expect(await proyectosDe(m.id)).toEqual([]);
+
+      const repo = { repo: "glender222/mi-app", tokenCifrado: token };
+      expect(bloqueoDe(await revisarRepo({ miembroId: m.id, ...repo }))).toBeNull();
+      const { conexion } = await crearProyecto({ miembro: m, clave: "MIA", plan: "gratis", ...repo });
+      expect(conexion).toMatchObject({ repoNuevo: null, hub: "creada", agents: { modo: agents }, sync: { ramas: 0 } });
+      expect(creados.get("mi-app")!.commits.map((c) => [c.rama, c.ruta])).toEqual([
+        ["main", "AGENTS.md"],
+        ["hub", "docs/hub/config.yml"],
+      ]);
     });
   });
 });
