@@ -71,10 +71,11 @@ describe.runIf(process.env.TEST_DATABASE)("acciones sobre la rama hub (integraci
     const item = leerItem(gh.contenido("docs/hub/items/PAY-1.md")!);
     expect(item.tareas.map((t) => t.asignado)).toEqual(["glender222", null]);
 
-    const vista = await cargarProyecto("glender222", "pagos-app", owner.id);
+    const vista = await cargarProyecto("glender222", "pagos-app", owner);
     expect(vista!.proyecto.datos.actividad.map((e) => `${e.actor} ${e.descripcion} · ${e.via}`)).toEqual([
       "glender222 tomó T1 · ui",
       "glender222 creó PAY-1 · ui",
+      "glender222 Sincronización: 0 ramas vinculadas · sistema",
     ]);
   });
 

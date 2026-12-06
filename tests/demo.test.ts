@@ -4,7 +4,16 @@
  */
 import { describe, expect, it } from "vitest";
 import { proyectoDemo } from "@/demo/cargar";
-import { detalleItem, getItemSalida, haceCuanto, tablero } from "@/domain/vista";
+import { borradorDesdeRama, itemsQueComparten } from "@/domain/sin-vincular";
+import {
+  detalleItem,
+  getItemSalida,
+  haceCuanto,
+  nombreAgente,
+  siguienteIdDe,
+  tablero,
+  vistaEquipo,
+} from "@/domain/vista";
 
 const p = proyectoDemo();
 
@@ -92,5 +101,61 @@ describe("detalle de PAY-12", () => {
       expect.objectContaining({ tipo: "sin_item", rama: "hotfix/checkout-fix", item_afectado: "PAY-12" }),
     ]);
     expect(getItemSalida(p, "PAY-99")).toBeNull();
+  });
+});
+
+describe("equipo de la demo (HU-12)", () => {
+  const v = vistaEquipo(p);
+  const de = (h: string) => v.miembros.find((m) => m.miembro.handle === h)!;
+
+  it("cada miembro con sus tareas tomadas, ramas activas y trabajo sin ítem", () => {
+    expect(de("clara").tareas).toEqual([]);
+    expect(de("clara").ramas.map((r) => [r.nombre, r.pr?.numero])).toEqual([["feat/PAY-11-retries", 43]]);
+    expect(de("clara").sinItem.map((x) => [x.rama.nombre, x.aviso?.items])).toEqual([
+      ["hotfix/checkout-fix", ["PAY-12", "PAY-13"]],
+    ]);
+    expect(de("ana").tareas).toEqual([{ itemId: "PAY-12", id: "T1", titulo: "API de cobro", via: "ui" }]);
+    expect(de("ana").sinItem.map((x) => x.rama.pr?.numero)).toEqual([45]);
+    expect(de("beto").tareas).toEqual([{ itemId: "PAY-12", id: "T3", titulo: "Webhook de confirmación", via: "mcp" }]);
+    expect(
+      de("beto")
+        .ramas.map((r) => r.nombre)
+        .sort(),
+    ).toEqual(["feat/PAY-12-webhook", "feat/PAY-9-auth"]);
+  });
+
+  it("tareas libres por ítem (6) y las bloqueadas aparte, con a quién esperan", () => {
+    expect(v.totalLibres).toBe(6);
+    expect(v.libres.map((g) => [g.item.id, g.libres.length, g.conCruce])).toEqual([
+      ["PAY-11", 1, false],
+      ["PAY-13", 2, true],
+      ["PAY-14", 3, false],
+    ]);
+    expect(v.bloqueadas).toEqual([
+      { itemId: "PAY-12", id: "T2", titulo: "Pantalla de pago", espera: { id: "T1", asignado: "ana" } },
+    ]);
+  });
+
+  it("nombre del agente: producto + handle", () => {
+    expect(nombreAgente("Claude Code", "beto")).toBe("claude-code-beto");
+    expect(nombreAgente("Cursor", "clara")).toBe("cursor-clara");
+  });
+});
+
+describe("sin vincular de la demo (HU-11)", () => {
+  it("las 3 ramas sin ítem; el hotfix sugiere PAY-12 y PAY-13 y se prellena como bug", () => {
+    expect(p.sinVincular.map((r) => r.nombre).sort()).toEqual([
+      "chore/logging",
+      "experimento-graphql",
+      "hotfix/checkout-fix",
+    ]);
+    const hotfix = p.sinVincular.find((r) => r.nombre === "hotfix/checkout-fix")!;
+    expect(itemsQueComparten(hotfix.archivos, p.datos.items).map((x) => x.item.id)).toEqual(["PAY-12", "PAY-13"]);
+    expect(borradorDesdeRama(hotfix, ["clara", "ana", "beto"], "ana")).toMatchObject({
+      titulo: "Checkout fix",
+      tipo: "bug",
+      owner: "clara",
+    });
+    expect(siguienteIdDe(p.datos.items, "PAY")).toBe("PAY-15");
   });
 });

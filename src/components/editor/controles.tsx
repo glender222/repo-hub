@@ -3,7 +3,14 @@
 /** Controles de tareas y decisiones del detalle (HU-05, HU-06). */
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { accionTarea, cambiarEstadoItem, nuevaDecision, nuevaTarea, type Resultado } from "@/app/p/acciones";
+import {
+  accionTarea,
+  cambiarEstadoItem,
+  nuevaDecision,
+  nuevaTarea,
+  sincronizarProyecto,
+  type Resultado,
+} from "@/app/p/acciones";
 import { Icono } from "../icono";
 import { BOTON_PRIMARIO, BOTON_SECUNDARIO } from "../ui";
 import type { Editor } from "./tipos";
@@ -311,6 +318,37 @@ export function SelectorEstado({ editor, itemId, estado }: { editor: Editor; ite
         <option value="hecha">Hecha</option>
         {estado === "cancelada" && <option value="cancelada">Cancelada</option>}
       </select>
+    </span>
+  );
+}
+
+/** HU-08: relee la rama hub y las ramas/PRs del repo. */
+export function BotonSincronizar({ editor }: { editor: Editor }) {
+  const { pendiente, error, correr } = useAccion();
+  const [hecho, setHecho] = useState<string | null>(null);
+  return (
+    <span className="flex items-center gap-sm">
+      <MensajeError error={error} />
+      {hecho && !pendiente && (
+        <span role="status" className="text-label-sm text-text-muted">
+          {hecho}
+        </span>
+      )}
+      <button
+        type="button"
+        disabled={pendiente}
+        onClick={() => {
+          setHecho(null);
+          correr(
+            () => sincronizarProyecto(editor.owner, editor.repo),
+            (r) => setHecho(r.avisos?.[0] ?? null),
+          );
+        }}
+        className={BOTON_SECUNDARIO}
+      >
+        <Icono nombre="sync" className={`text-[16px] ${pendiente ? "animate-spin" : ""}`} />
+        {pendiente ? "Sincronizando…" : "Sincronizar"}
+      </button>
     </span>
   );
 }

@@ -9,8 +9,11 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { esHubError } from "@/domain/errores";
 import { contextoDe, type Contexto } from "@/services/contexto";
+import { descartarCruce } from "@/services/alertas";
 import { recordDecision } from "@/services/decisiones";
+import { sincronizar } from "@/services/sincronizacion";
 import { createItem, updateItem } from "@/services/items";
+import { createItemFromBranch, ignoreBranch, linkBranch } from "@/services/ramas";
 import { claimTask, createTask, releaseTask, updateTask } from "@/services/tareas";
 
 export type Resultado = { error: string | null; id?: string; avisos?: string[] };
@@ -108,5 +111,61 @@ export async function nuevaDecision(
   return ejecutar(owner, repo, async (ctx) => {
     const r = await recordDecision(ctx, { item_id: itemId, ...d });
     return { id: r.id };
+  });
+}
+
+/** HU-08: botón Sincronizar. */
+export async function sincronizarProyecto(owner: string, repo: string) {
+  return ejecutar(owner, repo, async (ctx) => {
+    const r = await sincronizar(ctx);
+    const s = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+    return {
+      avisos: [
+        `${s(r.items, "ítem", "ítems")}, ${s(r.ramas, "rama", "ramas")} (${r.vinculadas} vinculadas) en ${(r.ms / 1000).toFixed(1)} s`,
+      ],
+    };
+  });
+}
+
+/** HU-10: descartar una alerta de cruce (se recuerda por rama e ítem afectado). */
+export async function descartarAlerta(owner: string, repo: string, rama: string, items: string[]) {
+  return ejecutar(owner, repo, async (ctx) => {
+    await descartarCruce(ctx, { rama, items });
+  });
+}
+
+/** HU-11: asignar una rama sin ítem a un ítem existente. */
+export async function asignarRama(owner: string, repo: string, rama: string, itemId: string) {
+  return ejecutar(owner, repo, async (ctx) => {
+    await linkBranch(ctx, { item_id: itemId, rama });
+    return { id: itemId };
+  });
+}
+
+/** HU-11: crear un ítem desde la rama (queda vinculada en el mismo commit). */
+export async function crearDesdeRama(
+  owner: string,
+  repo: string,
+  rama: string,
+  d: Omit<DatosItem, "descripcion"> & { descripcion?: string },
+) {
+  return ejecutar(owner, repo, async (ctx) => {
+    const r = await createItemFromBranch(ctx, {
+      rama,
+      titulo: d.titulo,
+      tipo: d.tipo as never,
+      owner: d.owner,
+      modulos: d.modulos,
+      descripcion: d.descripcion ?? "",
+      tareas: d.tareas.filter((t) => t.titulo.trim()).map((t) => ({ titulo: t.titulo, depende_de: t.depende_de })),
+    });
+    return { id: r.id };
+  });
+}
+
+/** HU-11: ignorar la rama (se agrega a ramas_ignoradas con un commit). */
+export async function ignorarRama(owner: string, repo: string, rama: string) {
+  return ejecutar(owner, repo, async (ctx) => {
+    await ignoreBranch(ctx, { rama });
   });
 }

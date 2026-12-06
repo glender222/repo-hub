@@ -8,7 +8,9 @@ import { cifrar } from "@/adapters/crypto";
 import { cerrarDb, getDb } from "@/adapters/db/client";
 import { escribirItem } from "@/domain/markdown";
 import { getEnv } from "@/env";
+import { contextoDe } from "@/services/contexto";
 import { registrarIngreso, ultimoProyecto } from "@/services/miembros";
+import { sincronizar } from "@/services/sincronizacion";
 import { cargarProyecto } from "@/services/lectura";
 import { crearProyecto } from "@/services/proyectos";
 import { githubFalso } from "./github-falso";
@@ -75,7 +77,7 @@ describe.runIf(process.env.TEST_DATABASE)("proyectos (integración)", () => {
     expect(gh.commits).toHaveLength(0);
   });
 
-  it("el tablero lee la rama hub; los archivos inválidos se avisan y no rompen", async () => {
+  it("el tablero lee el índice; lo de fuera de la app llega al sincronizar y los inválidos se avisan", async () => {
     const m = await owner();
     await crearProyecto({
       miembro: m,
@@ -100,12 +102,16 @@ describe.runIf(process.env.TEST_DATABASE)("proyectos (integración)", () => {
     );
     gh.poner("docs/hub/items/PAY-2.md", "---\nid: PAY-2\nestado: inventado\n---\n");
 
-    const c = await cargarProyecto("GLENDER222", "pagos-app", m.id);
+    // Escrito por fuera de la app: no está en el índice hasta sincronizar.
+    expect((await cargarProyecto("glender222", "pagos-app", m))!.proyecto.datos.items).toEqual([]);
+    await sincronizar(await contextoDe("glender222", "pagos-app", m, "ui"));
+
+    const c = await cargarProyecto("GLENDER222", "pagos-app", m);
     expect(c!.proyecto.datos.items.map((i) => i.id)).toEqual(["PAY-1"]);
     expect(c!.invalidos).toEqual(["docs/hub/items/PAY-2.md"]);
     expect(c!.proyecto.miembro("glender222")).toMatchObject({ nombre: "Glender", rol: "owner" });
 
     const ajeno = await registrarIngreso({ githubId: 3, handle: "beto", nombre: null, avatarUrl: null });
-    expect(await cargarProyecto("glender222", "pagos-app", ajeno.id)).toBeNull();
+    expect(await cargarProyecto("glender222", "pagos-app", ajeno)).toBeNull();
   });
 });

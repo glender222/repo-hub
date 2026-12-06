@@ -1,3 +1,4 @@
+import { BotonSincronizar } from "./editor/controles";
 import { ModalItem } from "./editor/modal-item";
 import type { Editor } from "./editor/tipos";
 import Link from "next/link";
@@ -6,7 +7,17 @@ import { AvisoCruce } from "./aviso-cruce";
 import { Icono } from "./icono";
 import { Avatar, BadgeAgente, BOTON_PRIMARIO, BOTON_SECUNDARIO, ChipTipo, ESTADO_ITEM, Mono } from "./ui";
 
-export function AvisosDeCruce({ proyecto, itemActual }: { proyecto: Proyecto; itemActual?: string }) {
+export function AvisosDeCruce({
+  proyecto,
+  base,
+  editor,
+  itemActual,
+}: {
+  proyecto: Proyecto;
+  base: string;
+  editor?: Editor;
+  itemActual?: string;
+}) {
   const avisos = itemActual ? proyecto.avisos.filter((a) => a.items.includes(itemActual)) : proyecto.avisos;
   return avisos.map((a) => {
     const autor = a.autor ? proyecto.miembro(a.autor).nombre : null;
@@ -15,10 +26,20 @@ export function AvisosDeCruce({ proyecto, itemActual }: { proyecto: Proyecto; it
     return (
       <AvisoCruce
         key={a.rama}
+        descartar={editor ? { owner: editor.owner, repo: editor.repo, rama: a.rama, items: a.items } : undefined}
         acciones={
-          <span title="La bandeja Sin vincular llega en el Sprint 2" className={`${BOTON_SECUNDARIO} cursor-default`}>
-            Ver en Sin vincular
-          </span>
+          a.tipo === "sin_item" ? (
+            <Link href={`${base}/sin-vincular#${encodeURIComponent(a.rama)}`} className={BOTON_SECUNDARIO}>
+              Ver en Sin vincular
+            </Link>
+          ) : (
+            a.items[0] &&
+            a.items[0] !== itemActual && (
+              <Link href={`${base}/items/${a.items[0]}`} className={BOTON_SECUNDARIO}>
+                Ver {a.items[0]}
+              </Link>
+            )
+          )
         }
       >
         Cruce: {itemActual ? "" : "la rama "}
@@ -88,10 +109,14 @@ export function Tablero({
               Sincronizado {haceCuanto(datos.ultimaSync, datos.ahora)}
             </span>
           )}
-          <button type="button" disabled title="Llega en el Sprint 2" className={BOTON_SECUNDARIO}>
-            <Icono nombre="sync" className="text-[16px]" />
-            Sincronizar
-          </button>
+          {editor ? (
+            <BotonSincronizar editor={editor} />
+          ) : (
+            <button type="button" disabled title="Demo de solo lectura" className={BOTON_SECUNDARIO}>
+              <Icono nombre="sync" className="text-[16px]" />
+              Sincronizar
+            </button>
+          )}
           {editor && siguienteId ? (
             <ModalItem editor={editor} items={datos.items} siguienteId={siguienteId} boton="nuevo" />
           ) : (
@@ -103,7 +128,7 @@ export function Tablero({
         </div>
       </header>
 
-      <AvisosDeCruce proyecto={proyecto} />
+      <AvisosDeCruce proyecto={proyecto} base={base} editor={editor} />
 
       <div className="flex flex-col gap-sm">
         {t.canceladas.length > 0 && (

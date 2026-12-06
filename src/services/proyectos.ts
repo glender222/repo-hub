@@ -9,9 +9,11 @@ import { getDb } from "@/adapters/db/client";
 import { membresias, proyectos } from "@/adapters/db/schema";
 import { asegurarAgentsMd, asegurarRamaHub, infoRepo } from "@/adapters/github/bootstrap";
 import { octokitCon } from "@/adapters/github/cliente";
+import { RamaHub } from "@/adapters/github/rama-hub";
 import { HubError } from "@/domain/errores";
 import { Clave, Config } from "@/domain/schemas";
 import { getEnv } from "@/env";
+import { sincronizar } from "./sincronizacion";
 
 export const URL_MCP = "https://repo-hub.glendervargas.me/api/mcp";
 const REPO = /^([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100})$/;
@@ -74,7 +76,7 @@ export async function crearProyecto(p: {
 
   // Nombres canónicos de GitHub (respetan mayúsculas del dueño).
   const { data } = await octokit.repos.get(repo);
-  await db.transaction(async (tx) => {
+  const proyectoId = await db.transaction(async (tx) => {
     const [nuevo] = await tx
       .insert(proyectos)
       .values({
@@ -87,6 +89,16 @@ export async function crearProyecto(p: {
       })
       .returning({ id: proyectos.id });
     await tx.insert(membresias).values({ proyectoId: nuevo!.id, miembroId: p.miembro.id, rol: "owner" });
+    return nuevo!.id;
+  });
+  // Primera sincronización: el tablero arranca con las ramas que ya existen.
+  await sincronizar({
+    proyectoId,
+    miembroId: p.miembro.id,
+    clave: config.clave,
+    hub: new RamaHub(octokit, { owner: data.owner.login, repo: data.name }),
+    actor,
+    esOwner: true,
   });
   return { owner: data.owner.login, repo: data.name, reutilizado: false };
 }

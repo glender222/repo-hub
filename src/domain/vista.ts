@@ -6,7 +6,7 @@
 import { agruparPorRama, calcularCruces } from "./cruces";
 import { coincideGlob } from "./modulos";
 import { estadoTarea, participantes, resumenTareas, type EstadoTarea, type ResumenTareas } from "./estados";
-import type { Config, Cruce, Decision, EstadoItem, Item, Via } from "./schemas";
+import { claveDeAlerta, type Config, type Cruce, type Decision, type EstadoItem, type Item, type Via } from "./schemas";
 import { itemDeRama } from "./vinculos";
 
 export type Miembro = {
@@ -23,6 +23,8 @@ export type Rama = {
   autor: string;
   archivos: string[];
   ultimoCommit: string; // ISO
+  /** sha de la punta de la rama (no lo tienen los PRs cuya rama se borró). */
+  sha?: string;
   pr: { numero: number; titulo: string; estado: "abierto" | "mergeado" | "cerrado" } | null;
 };
 
@@ -48,6 +50,8 @@ export type DatosProyecto = {
   ramas: Rama[];
   actividad: Evento[];
   ultimaSync: string | null;
+  /** Claves de alertas descartadas (claveDeAlerta): esos cruces no se avisan. */
+  descartadas?: string[];
   /** "Ahora" de referencia para fechas relativas (fijo en la demo y en los tests). */
   ahora: string;
 };
@@ -103,6 +107,7 @@ export function construirProyecto(datos: DatosProyecto): Proyecto {
   const miembro = (handle: string): Miembro =>
     miembros.get(handle) ?? { handle, nombre: handle, iniciales: iniciales(handle), rol: "miembro", agente: null };
 
+  const descartadas = new Set(datos.descartadas ?? []);
   const cruces = calcularCruces(
     ramas
       .filter((r) => r.pr?.estado !== "mergeado" && r.pr?.estado !== "cerrado")
@@ -114,7 +119,7 @@ export function construirProyecto(datos: DatosProyecto): Proyecto {
       })),
     items,
     config,
-  );
+  ).filter((c) => !descartadas.has(claveDeAlerta({ tipo: "cruce", cruce: c })));
   const avisos = agruparPorRama(cruces).map((a) => ({
     ...a,
     autor: ramas.find((r) => r.nombre === a.rama)?.autor ?? null,
@@ -259,4 +264,81 @@ export function fechaCorta(aaaammdd: string): string {
 
 export function plural(n: number, uno: string, varios: string) {
   return `${n} ${n === 1 ? uno : varios}`;
+}
+
+/** Siguiente ID informativo (el real se reserva al crear): máximo + 1, contando cancelados. */
+export function siguienteIdDe(items: readonly Pick<Item, "id">[], clave: string): string {
+  const max = Math.max(0, ...items.map((i) => Number(i.id.split("-")[1]) || 0));
+  return `${clave}-${max + 1}`;
+}
+
+const ITEM_ACTIVO = ["propuesta", "en_curso", "en_review"];
+
+/** Nombre del agente que se muestra: producto + handle ("claude-code-beto"). */
+export function nombreAgente(producto: string, handle: string): string {
+  const slug = producto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  return `${slug || "agente"}-${handle}`;
+}
+
+/**
+ * HU-12 · Vista de equipo: por miembro, sus tareas tomadas (sin terminar), sus
+ * ramas activas con ítem, su trabajo sin ítem y su última actividad; y las tareas
+ * libres agrupadas por ítem, con las bloqueadas aparte.
+ */
+export function vistaEquipo(p: Proyecto) {
+  const { datos } = p;
+  const activos = datos.items.filter((i) => ITEM_ACTIVO.includes(i.estado));
+  const conCruce = new Set(p.avisos.flatMap((a) => a.items));
+  const abiertas = p.ramas.filter((r) => r.pr?.estado !== "mergeado" && r.pr?.estado !== "cerrado");
+
+  const miembros = datos.miembros.map((m) => {
+    const tareas = activos.flatMap((item) =>
+      tareasVista(p, item)
+        .filter((t) => t.asignado === m.handle && t.estado !== "hecha")
+        .map((t) => ({ itemId: item.id, id: t.id, titulo: t.titulo, via: t.via })),
+    );
+    const ramas = abiertas.filter((r) => r.autor === m.handle && r.item !== null);
+    const sinItem = p.sinVincular
+      .filter((r) => r.autor === m.handle)
+      .map((r) => ({ rama: r, aviso: p.avisos.find((a) => a.rama === r.nombre) ?? null }));
+    const fechas = [
+      ...datos.actividad.filter((e) => e.actor === m.handle && e.via !== "sistema").map((e) => e.creada),
+      ...p.ramas.filter((r) => r.autor === m.handle).map((r) => r.ultimoCommit),
+    ].sort();
+    return { miembro: m, tareas, ramas, sinItem, ultimaActividad: fechas.at(-1) ?? null };
+  });
+
+  const libres = activos
+    .map((item) => {
+      const vista = tareasVista(p, item);
+      const ls = vista.filter((t) => t.estado === "libre");
+      return { item, libres: ls.map((t) => ({ id: t.id, titulo: t.titulo })), conCruce: conCruce.has(item.id) };
+    })
+    .filter((g) => g.libres.length > 0);
+
+  const bloqueadas = activos.flatMap((item) =>
+    tareasVista(p, item)
+      .filter((t) => t.estado === "bloqueada")
+      .map((t) => {
+        const dep = item.tareas.find((x) => x.id === t.depende_de);
+        return {
+          itemId: item.id,
+          id: t.id,
+          titulo: t.titulo,
+          espera: dep ? { id: dep.id, asignado: dep.asignado } : null,
+        };
+      }),
+  );
+
+  return {
+    miembros,
+    libres,
+    totalLibres: libres.reduce((n, g) => n + g.libres.length, 0),
+    bloqueadas,
+  };
 }

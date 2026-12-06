@@ -47,10 +47,14 @@ const conTarea = (item: Item, t: Tarea): Item => ({
   tareas: item.tareas.map((x) => (x.id === t.id ? t : x)),
 });
 
-export type CrearItem = z.input<(typeof toolInputs)["create_item"]> & { descripcion?: string };
+export type CrearItem = z.input<(typeof toolInputs)["create_item"]> & {
+  descripcion?: string;
+  /** Solo desde la bandeja Sin vincular: la rama de la que nace el ítem. */
+  ramas_vinculadas?: string[];
+};
 
 export function nuevoItem(id: string, input: CrearItem, actor: string): Item {
-  const { descripcion = "", ...resto } = input;
+  const { descripcion = "", ramas_vinculadas = [], ...resto } = input;
   const i = entrada(toolInputs.create_item, conModulosNormalizados(resto));
   return validarItem({
     id,
@@ -66,7 +70,7 @@ export function nuevoItem(id: string, input: CrearItem, actor: string): Item {
       hecha: false,
       depende_de: t.depende_de ?? null,
     })),
-    ramas_vinculadas: [],
+    ramas_vinculadas: [...new Set(ramas_vinculadas.map((r) => r.trim()).filter(Boolean))],
     descripcion: descripcion.trim(),
   });
 }
@@ -137,4 +141,12 @@ export function actualizarTarea(item: Item, input: unknown): Item {
       ...(c.depende_de !== undefined ? { depende_de: c.depende_de } : {}),
     }),
   );
+}
+
+/** HU-11: vincula una rama al ítem (lista explícita). Idempotente. */
+export function vincularRama(item: Item, rama: string): Item {
+  const nombre = rama.trim();
+  if (!nombre) throw new HubError("VALIDATION", "Falta el nombre de la rama");
+  if (item.ramas_vinculadas.includes(nombre)) return item;
+  return validarItem({ ...item, ramas_vinculadas: [...item.ramas_vinculadas, nombre] });
 }

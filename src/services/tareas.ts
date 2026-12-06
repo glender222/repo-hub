@@ -2,17 +2,20 @@
 import "server-only";
 import { mensajeCommit } from "@/adapters/github/rama-hub";
 import { HubError } from "@/domain/errores";
-import { escribirItem, RUTAS } from "@/domain/markdown";
+import { escribirItem, leerItem, RUTAS } from "@/domain/markdown";
 import { actualizarTarea, agregarTarea, liberarTarea, tomarTarea } from "@/domain/operaciones";
 import type { Item } from "@/domain/schemas";
 import { parsear, registrarActividad, type Contexto } from "./contexto";
+import { indexarItem } from "./sincronizacion";
 
 /** Lee → aplica → escribe el ítem, con reintentos; NOT_FOUND si no existe. */
 async function sobreItem(ctx: Contexto, itemId: string, objetivo: string, accion: string, f: (i: Item) => Item) {
-  return ctx.hub.actualizar(RUTAS.item(itemId), mensajeCommit(accion, objetivo, ctx.actor), (a) => {
+  const r = await ctx.hub.actualizar(RUTAS.item(itemId), mensajeCommit(accion, objetivo, ctx.actor), (a) => {
     if (!a) throw new HubError("NOT_FOUND", `No existe ${itemId}`);
     return escribirItem(f(parsear(a.contenido, a.ruta)));
   });
+  await indexarItem(ctx.proyectoId, leerItem(r.contenido), r.sha);
+  return r;
 }
 
 export async function createTask(

@@ -20,7 +20,7 @@ import {
 
 export const planEnum = pgEnum("plan", ["gratis", "team"]);
 export const rolEnum = pgEnum("rol", ["owner", "miembro"]);
-export const viaEnum = pgEnum("via", ["ui", "mcp"]);
+export const viaEnum = pgEnum("via", ["ui", "mcp", "sistema"]);
 
 export const miembros = pgTable("miembros", {
   id: serial("id").primaryKey(),
@@ -46,6 +46,10 @@ export const proyectos = pgTable(
     /** Token OAuth del owner (scope repo), cifrado con AES-256-GCM. Solo del owner. */
     tokenOwnerCifrado: text("token_owner_cifrado").notNull(),
     ultimaSync: timestamp("ultima_sync", { withTimezone: true }),
+    /** docs/hub/config.yml tal como quedó en la última lectura (índice). */
+    config: jsonb("config"),
+    /** Archivos de la rama hub que no cumplen el esquema (se avisan en la UI). */
+    archivosInvalidos: jsonb("archivos_invalidos").$type<string[]>().notNull().default([]),
     creado: timestamp("creado", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("proyectos_repo_idx").on(t.repoOwner, t.repoNombre)],
@@ -118,4 +122,59 @@ export const actividad = pgTable(
       .default(sql`now()`),
   },
   (t) => [index("actividad_item_idx").on(t.proyectoId, t.itemId, t.creada)],
+);
+
+/** Ramas y PRs del repo (índice de la sincronización, HU-08). Una fila por rama; el PR va adentro. */
+export const ramas = pgTable(
+  "ramas",
+  {
+    proyectoId: integer("proyecto_id")
+      .notNull()
+      .references(() => proyectos.id, { onDelete: "cascade" }),
+    nombre: text("nombre").notNull(),
+    autor: text("autor").notNull(),
+    archivos: jsonb("archivos").$type<string[]>().notNull(),
+    ultimoCommit: timestamp("ultimo_commit", { withTimezone: true }).notNull(),
+    sha: text("sha"),
+    pr: jsonb("pr").$type<{ numero: number; titulo: string; estado: "abierto" | "mergeado" | "cerrado" } | null>(),
+  },
+  (t) => [primaryKey({ columns: [t.proyectoId, t.nombre] })],
+);
+
+/** Alertas descartadas: se recuerdan por (tipo, rama o sha, item_afectado) = clave. */
+export const alertasDescartadas = pgTable(
+  "alertas_descartadas",
+  {
+    proyectoId: integer("proyecto_id")
+      .notNull()
+      .references(() => proyectos.id, { onDelete: "cascade" }),
+    clave: text("clave").notNull(),
+    miembroId: integer("miembro_id").references(() => miembros.id, { onDelete: "set null" }),
+    creada: timestamp("creada", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.proyectoId, t.clave] })],
+);
+
+/** Tokens de agentes (HU-13): se guarda solo el hash; el token se muestra una vez. */
+export const tokensAgente = pgTable(
+  "tokens_agente",
+  {
+    id: serial("id").primaryKey(),
+    proyectoId: integer("proyecto_id")
+      .notNull()
+      .references(() => proyectos.id, { onDelete: "cascade" }),
+    miembroId: integer("miembro_id")
+      .notNull()
+      .references(() => miembros.id, { onDelete: "cascade" }),
+    /** Producto del agente: "Claude Code", "Cursor"... */
+    producto: text("producto").notNull(),
+    /** sha256 del token, en hex. */
+    hash: text("hash").notNull().unique(),
+    /** Primeros caracteres, para reconocerlo en la lista ("rh_a1b2…"). */
+    prefijo: text("prefijo").notNull(),
+    creado: timestamp("creado", { withTimezone: true }).notNull().defaultNow(),
+    ultimoUso: timestamp("ultimo_uso", { withTimezone: true }),
+    revocado: timestamp("revocado", { withTimezone: true }),
+  },
+  (t) => [index("tokens_agente_miembro_idx").on(t.proyectoId, t.miembroId)],
 );

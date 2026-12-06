@@ -2,11 +2,12 @@
 import "server-only";
 import { mensajeCommit, siguienteNumero } from "@/adapters/github/rama-hub";
 import { HubError } from "@/domain/errores";
-import { escribirItem, RUTAS } from "@/domain/markdown";
+import { escribirItem, leerItem, RUTAS } from "@/domain/markdown";
 import { aplicarCambios, nuevoItem, type CrearItem } from "@/domain/operaciones";
 import type { Cruce, Item } from "@/domain/schemas";
 import { solapamientosPlan } from "@/domain/solapamiento";
 import { handlesDelEquipo, parsear, registrarActividad, type Contexto } from "./contexto";
+import { indexarItem } from "./sincronizacion";
 
 /** Todos los ítems de la rama hub (los inválidos se saltan). */
 export async function itemsDelHub(ctx: Contexto): Promise<{ items: Item[]; archivos: string[] }> {
@@ -52,6 +53,7 @@ export async function createItem(
   const id = `${ctx.clave}-${r.numero}`;
   // El solapamiento se avisa antes de crear (modal) y queda aceptado al crear.
   const avisos = solapamientosPlan(nuevoItem(id, input, ctx.actor.miembro).modulos, items, id);
+  await indexarItem(ctx.proyectoId, leerItem(r.contenido), r.sha);
   await registrarActividad(ctx, { accion: "create_item", descripcion: `creó ${id}`, itemId: id, sha: r.commit });
   return { id, avisos, sha: r.commit };
 }
@@ -76,6 +78,7 @@ export async function updateItem(
         ? `canceló ${input.id}`
         : `movió ${input.id} a ${nuevoEstado.replace("_", " ")}`
       : `editó ${input.id}`;
+  await indexarItem(ctx.proyectoId, leerItem(r.contenido), r.sha);
   await registrarActividad(ctx, { accion: "update_item", descripcion, itemId: input.id, sha: r.commit });
   return { id: input.id, sha: r.commit };
 }

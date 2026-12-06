@@ -2,9 +2,10 @@
 import "server-only";
 import { mensajeCommit, siguienteNumero } from "@/adapters/github/rama-hub";
 import { HubError } from "@/domain/errores";
-import { ArchivoInvalido, escribirDecision, RUTAS } from "@/domain/markdown";
+import { ArchivoInvalido, escribirDecision, leerDecision, RUTAS } from "@/domain/markdown";
 import { Decision, toolInputs } from "@/domain/schemas";
 import { itemOFallar, registrarActividad, type Contexto } from "./contexto";
+import { indexarDecision } from "./sincronizacion";
 
 /** Fecha de hoy en Lima (AAAA-MM-DD). */
 export function hoy(ahora = new Date()): string {
@@ -44,6 +45,7 @@ export async function recordDecision(ctx: Contexto, input: unknown): Promise<{ i
     generar,
   });
   const id = `DEC-${r.numero}`;
+  await indexarDecision(ctx.proyectoId, leerDecision(r.contenido), r.sha);
   await registrarActividad(ctx, {
     accion: "record_decision",
     descripcion: `registró ${id}`,

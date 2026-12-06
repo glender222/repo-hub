@@ -103,7 +103,7 @@ export function Detalle({
         </div>
       </header>
 
-      <AvisosDeCruce proyecto={proyecto} itemActual={item.id} />
+      <AvisosDeCruce proyecto={proyecto} base={base} editor={editor} itemActual={item.id} />
 
       <div className="grid grid-cols-12 items-start gap-lg">
         <div className="col-span-8 flex min-w-0 flex-col gap-lg">

@@ -1,17 +1,36 @@
 /**
- * Lectura de un proyecto real: la rama hub (con el token del owner), el equipo y
- * la actividad (de la base). Las ramas de trabajo llegan con la sincronización (HU-08).
+ * Lectura de un proyecto real desde el índice en PostgreSQL: ítems, decisiones,
+ * config y ramas (los mantiene la sincronización y cada escritura), más el
+ * equipo, sus agentes y la actividad.
  */
 import "server-only";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { descifrar } from "@/adapters/crypto";
 import { getDb } from "@/adapters/db/client";
-import { actividad, membresias, miembros, proyectos } from "@/adapters/db/schema";
+import {
+  actividad,
+  decisionesIndice,
+  itemsIndice,
+  membresias,
+  miembros,
+  proyectos,
+  ramas,
+  tokensAgente,
+} from "@/adapters/db/schema";
 import { RamaHub } from "@/adapters/github/rama-hub";
-import { ArchivoInvalido, leerConfig, leerDecision, leerItem, RUTAS } from "@/domain/markdown";
-import type { Decision, Item } from "@/domain/schemas";
-import { compararIds, construirProyecto, iniciales, type Evento, type Proyecto } from "@/domain/vista";
+import { leerConfig } from "@/domain/markdown";
+import { Config, type Decision, type Item } from "@/domain/schemas";
+import {
+  compararIds,
+  construirProyecto,
+  iniciales,
+  nombreAgente,
+  type Evento,
+  type Proyecto,
+  type Rama,
+} from "@/domain/vista";
 import { getEnv } from "@/env";
+import { clavesDescartadas } from "./alertas";
 
 export type ProyectoCargado = {
   proyecto: Proyecto;
@@ -41,51 +60,60 @@ export function ramaHubDe(p: { repoOwner: string; repoNombre: string; tokenOwner
   });
 }
 
-export async function cargarProyecto(owner: string, repo: string, miembroId: number): Promise<ProyectoCargado | null> {
-  const fila = await proyectoDelMiembro(owner, repo, miembroId);
+/**
+ * Lee el proyecto desde el índice (base). Si nunca se sincronizó, sincroniza
+ * primero (primera lectura tras conectar el repo).
+ */
+export async function cargarProyecto(
+  owner: string,
+  repo: string,
+  miembro: { id: number; handle: string },
+): Promise<ProyectoCargado | null> {
+  let fila = await proyectoDelMiembro(owner, repo, miembro.id);
   if (!fila) return null;
+  const hub = ramaHubDe(fila.p);
+  if (!fila.p.ultimaSync) {
+    const { sincronizar } = await import("./sincronizacion");
+    await sincronizar({
+      proyectoId: fila.p.id,
+      miembroId: miembro.id,
+      clave: fila.p.clave,
+      hub,
+      actor: { miembro: miembro.handle, via: "ui" },
+      esOwner: fila.rol === "owner",
+    });
+    fila = (await proyectoDelMiembro(owner, repo, miembro.id))!;
+  }
   const { p, rol } = fila;
   const db = getDb();
-  const hub = ramaHubDe(p);
-  const invalidos: string[] = [];
 
-  async function leerTodos<T>(carpeta: string, leer: (texto: string, ruta: string) => T): Promise<T[]> {
-    const archivos = (await hub.listar(carpeta)).filter((f) => f.nombre.endsWith(".md"));
-    const leidos = await Promise.all(
-      archivos.map(async (f) => {
-        const a = await hub.leer(f.ruta);
-        if (!a) return null;
-        try {
-          return leer(a.contenido, f.ruta);
-        } catch (e) {
-          if (e instanceof ArchivoInvalido) {
-            invalidos.push(f.ruta);
-            return null;
-          }
-          throw e;
-        }
-      }),
-    );
-    return leidos.filter((x): x is Awaited<T> => x !== null) as T[];
-  }
-
-  const [archivoConfig, items, decisiones, equipo, eventos] = await Promise.all([
-    hub.leer(RUTAS.config),
-    leerTodos<Item>(RUTAS.items, leerItem),
-    leerTodos<Decision>(RUTAS.decisiones, leerDecision),
+  const [items, decisiones, filasRamas, equipo, agentes, eventos, , descartadas] = await Promise.all([
+    db.select({ datos: itemsIndice.datos }).from(itemsIndice).where(eq(itemsIndice.proyectoId, p.id)),
+    db.select({ datos: decisionesIndice.datos }).from(decisionesIndice).where(eq(decisionesIndice.proyectoId, p.id)),
+    db.select().from(ramas).where(eq(ramas.proyectoId, p.id)),
     db
-      .select({ handle: miembros.handle, nombre: miembros.nombre, rol: membresias.rol })
+      .select({ id: miembros.id, handle: miembros.handle, nombre: miembros.nombre, rol: membresias.rol })
       .from(membresias)
       .innerJoin(miembros, eq(miembros.id, membresias.miembroId))
       .where(eq(membresias.proyectoId, p.id)),
+    db
+      .select({ id: tokensAgente.id, miembroId: tokensAgente.miembroId, producto: tokensAgente.producto })
+      .from(tokensAgente)
+      .where(and(eq(tokensAgente.proyectoId, p.id), isNull(tokensAgente.revocado)))
+      .orderBy(desc(tokensAgente.creado)),
     db.select().from(actividad).where(eq(actividad.proyectoId, p.id)).orderBy(desc(actividad.creada)).limit(300),
     db
       .update(membresias)
       .set({ ultimoAcceso: new Date() })
-      .where(and(eq(membresias.proyectoId, p.id), eq(membresias.miembroId, miembroId))),
+      .where(and(eq(membresias.proyectoId, p.id), eq(membresias.miembroId, miembro.id))),
+    clavesDescartadas(p.id),
   ]);
 
-  const config = archivoConfig ? leerConfig(archivoConfig.contenido) : leerConfig(`clave: ${p.clave}\n`);
+  const config = p.config ? Config.parse(p.config) : leerConfig(`clave: ${p.clave}\n`);
+  const agenteDe = (m: { id: number; handle: string }) => {
+    const t = agentes.find((a) => a.miembroId === m.id);
+    return t ? { id: nombreAgente(t.producto, m.handle), producto: t.producto } : null;
+  };
 
   const proyecto = construirProyecto({
     nombre: p.repoNombre,
@@ -96,11 +124,18 @@ export async function cargarProyecto(owner: string, repo: string, miembroId: num
       nombre: m.nombre ?? m.handle,
       iniciales: iniciales(m.nombre ?? m.handle),
       rol: m.rol,
-      agente: null,
+      agente: agenteDe(m),
     })),
-    items: items.sort((a, b) => compararIds(a.id, b.id)),
-    decisiones,
-    ramas: [],
+    items: items.map((i) => i.datos as Item).sort((a, b) => compararIds(a.id, b.id)),
+    decisiones: decisiones.map((d) => d.datos as Decision),
+    ramas: filasRamas.map((r): Rama => ({
+      nombre: r.nombre,
+      autor: r.autor,
+      archivos: r.archivos,
+      ultimoCommit: r.ultimoCommit.toISOString(),
+      sha: r.sha ?? undefined,
+      pr: r.pr ?? null,
+    })),
     actividad: eventos.map((e): Evento => ({
       itemId: e.itemId,
       tareaId: e.tareaId,
@@ -113,7 +148,8 @@ export async function cargarProyecto(owner: string, repo: string, miembroId: num
       creada: e.creada.toISOString(),
     })),
     ultimaSync: p.ultimaSync?.toISOString() ?? null,
+    descartadas,
     ahora: new Date().toISOString(),
   });
-  return { proyecto, id: p.id, rol, invalidos, hub };
+  return { proyecto, id: p.id, rol, invalidos: p.archivosInvalidos, hub };
 }

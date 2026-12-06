@@ -15,6 +15,8 @@ import { proyectoDelMiembro, ramaHubDe } from "./lectura";
 
 export type Contexto = {
   proyectoId: number;
+  /** Miembro que actúa (humano o el dueño del token del agente). */
+  miembroId: number;
   clave: string;
   hub: RamaHub;
   actor: Actor;
@@ -31,6 +33,7 @@ export async function contextoDe(
   if (!fila) throw new HubError("NOT_FOUND", `No perteneces a ${owner}/${repo}`);
   return {
     proyectoId: fila.p.id,
+    miembroId: miembro.id,
     clave: fila.p.clave,
     hub: ramaHubDe(fila.p),
     actor: { miembro: miembro.handle, via },

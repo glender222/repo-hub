@@ -38,9 +38,9 @@ function estado(e: unknown): number | undefined {
 
 export class RamaHub {
   constructor(
-    private readonly octokit: Octokit,
-    private readonly repo: Repo,
-    private readonly rama: string = RAMA_HUB,
+    readonly octokit: Octokit,
+    readonly repo: Repo,
+    readonly rama: string = RAMA_HUB,
   ) {}
 
   static conToken(token: string, repo: Repo, rama?: string) {

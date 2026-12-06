@@ -7,8 +7,8 @@ type Seccion = "tablero" | "equipo" | "sin-vincular" | "onboarding" | "ajustes";
 
 const NAV: { id: Seccion; texto: string; icono: string; listo: boolean }[] = [
   { id: "tablero", texto: "Tablero", icono: "view_kanban", listo: true },
-  { id: "equipo", texto: "Equipo", icono: "group", listo: false },
-  { id: "sin-vincular", texto: "Sin vincular", icono: "link_off", listo: false },
+  { id: "equipo", texto: "Equipo", icono: "group", listo: true },
+  { id: "sin-vincular", texto: "Sin vincular", icono: "link_off", listo: true },
   { id: "onboarding", texto: "Onboarding", icono: "terminal", listo: false },
   { id: "ajustes", texto: "Ajustes", icono: "settings", listo: false },
 ];
@@ -69,11 +69,16 @@ export function Shell({
                   : "text-text-muted transition-colors hover:bg-surface-raised hover:text-text"
               }`;
               return n.listo ? (
-                <Link key={n.id} href={base} aria-current={actual ? "page" : undefined} className={clase}>
+                <Link
+                  key={n.id}
+                  href={n.id === "tablero" ? base : `${base}/${n.id}`}
+                  aria-current={actual ? "page" : undefined}
+                  className={clase}
+                >
                   {contenido}
                 </Link>
               ) : (
-                <span key={n.id} title="Llega en el Sprint 2" aria-disabled className={`${clase} cursor-default`}>
+                <span key={n.id} title="Llega en el Sprint 3" aria-disabled className={`${clase} cursor-default`}>
                   {contenido}
                 </span>
               );

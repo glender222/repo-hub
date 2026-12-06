@@ -4,6 +4,8 @@
  * `interferir(ruta, n)` simula escrituras concurrentes: las próximas n escrituras
  * de esa ruta encuentran el archivo cambiado.
  * Los atajos `poner`, `contenido` y `archivos` trabajan sobre la rama hub.
+ * Ramas de trabajo y PRs (HU-08): `ramaTrabajo(nombre, {...})` y `prTrabajo({...})`
+ * alimentan GET /branches, /compare/base...rama, /pulls y /pulls/:n/files.
  */
 import { createHash } from "node:crypto";
 import { http, HttpResponse } from "msw";
@@ -18,6 +20,19 @@ export type Commit = {
   padres?: string[];
 };
 
+export type RamaTrabajo = { autor: string; archivos: string[]; fecha: string; sinCuenta?: boolean };
+export type PrTrabajo = {
+  numero: number;
+  rama: string;
+  titulo: string;
+  autor: string;
+  estado: "abierto" | "mergeado" | "cerrado";
+  actualizado: string;
+  archivos: string[];
+  /** PR desde un fork (no cuenta como rama del repo). */
+  fork?: boolean;
+};
+
 const shaDe = (s: string) => createHash("sha1").update(s).digest("hex");
 
 export function githubFalso(owner = "glender222", repo = "pagos-app") {
@@ -29,6 +44,9 @@ export function githubFalso(owner = "glender222", repo = "pagos-app") {
   const gitCommits = new Map<string, { tree: string; parents: string[]; message: string; author: Commit["autor"] }>();
   const protegidas = new Set<string>();
   const prs: { number: number; head: string; base: string; title: string; html_url: string }[] = [];
+  const trabajo = new Map<string, RamaTrabajo>();
+  const prsTrabajo: PrTrabajo[] = [];
+  const llamadas = { compare: 0, prFiles: 0 };
   const info = { default_branch: "main", private: true, permissions: { push: true, admin: true } };
   const raiz = `https://api.github.com/repos/${owner}/${repo}`;
   const ruta = (url: string) => decodeURIComponent(new URL(url).pathname.split("/contents/")[1] ?? "");
@@ -159,8 +177,55 @@ export function githubFalso(owner = "glender222", repo = "pagos-app") {
     }),
 
     http.get(`${raiz}/pulls`, ({ request }) => {
-      const head = new URL(request.url).searchParams.get("head")?.split(":")[1];
-      return HttpResponse.json(prs.filter((p) => !head || p.head === head));
+      const q = new URL(request.url).searchParams;
+      const head = q.get("head")?.split(":")[1];
+      if (head || q.get("state") !== "all") return HttpResponse.json(prs.filter((p) => !head || p.head === head));
+      const orden = [...prsTrabajo].sort((a, b) => Date.parse(b.actualizado) - Date.parse(a.actualizado));
+      return HttpResponse.json(
+        orden.map((p) => ({
+          number: p.numero,
+          title: p.titulo,
+          state: p.estado === "abierto" ? "open" : "closed",
+          merged_at: p.estado === "mergeado" ? p.actualizado : null,
+          closed_at: p.estado === "abierto" ? null : p.actualizado,
+          updated_at: p.actualizado,
+          user: { login: p.autor },
+          head: { ref: p.rama, repo: { full_name: p.fork ? `otro/${repo}` : `${owner}/${repo}` } },
+        })),
+      );
+    }),
+
+    http.get(`${raiz}/pulls/:n/files`, ({ params }) => {
+      llamadas.prFiles++;
+      const p = prsTrabajo.find((x) => x.numero === Number(params.n));
+      return HttpResponse.json((p?.archivos ?? []).map((filename) => ({ filename })));
+    }),
+
+    http.get(`${raiz}/branches`, () =>
+      HttpResponse.json(
+        [...new Set([...ramas.keys(), ...trabajo.keys()])].map((name) => ({
+          name,
+          commit: { sha: shaDe(`punta ${name}`) },
+        })),
+      ),
+    ),
+
+    http.get(`${raiz}/compare/*`, ({ request }) => {
+      llamadas.compare++;
+      const basehead = decodeURIComponent(new URL(request.url).pathname.split("/compare/")[1]!);
+      const nombre = basehead.split("...")[1]!;
+      const t = trabajo.get(nombre);
+      if (!t) return HttpResponse.json({ commits: [], files: [] });
+      return HttpResponse.json({
+        commits: [
+          {
+            sha: shaDe(`c ${nombre}`),
+            author: t.sinCuenta ? null : { login: t.autor },
+            commit: { author: { name: t.autor, date: t.fecha }, committer: { date: t.fecha } },
+          },
+        ],
+        files: t.archivos.map((filename) => ({ filename })),
+      });
     }),
 
     http.post(`${raiz}/pulls`, async ({ request }) => {
@@ -176,6 +241,10 @@ export function githubFalso(owner = "glender222", repo = "pagos-app") {
   ];
 
   return {
+    llamadas,
+    ramaTrabajo: (nombre: string, r: RamaTrabajo) => trabajo.set(nombre, r),
+    borrarRama: (nombre: string) => trabajo.delete(nombre),
+    prTrabajo: (p: PrTrabajo) => prsTrabajo.push(p),
     protegidas,
     prs,
     handlers,
