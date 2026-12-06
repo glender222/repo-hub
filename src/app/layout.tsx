@@ -8,6 +8,7 @@ const mono = JetBrains_Mono({ variable: "--font-jetbrains", subsets: ["latin"] }
 export const metadata: Metadata = {
   title: "Repo Hub",
   description: "Quién está en qué, y el trabajo duplicado antes del PR. Para equipos remotos y sus agentes.",
+  icons: { icon: "/favicon.svg" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
