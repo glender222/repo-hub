@@ -64,8 +64,8 @@ jobs:
       cancel-in-progress: false
     env:
       IMAGEN: ghcr.io/${{ github.repository }}
-      # URL pública para el health check (variable del repo; por defecto, el dominio final)
-      URL: ${{ vars.URL_PUBLICA || 'https://repo-hub.glendervargas.me' }}
+      # URL pública para el health check
+      URL: https://repo-hub.glendervargas.me
     steps:
       - uses: actions/checkout@v7
 
