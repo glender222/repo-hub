@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: repohub
       POSTGRES_DB: repohub
     ports:
-      - "5433:5432"
+      - "5434:5432"
     volumes:
       - pgdata-dev:/var/lib/postgresql/data
 volumes:

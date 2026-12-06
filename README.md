@@ -25,7 +25,7 @@ cp .env.example .env
 #    y AUTH_GITHUB_ID / AUTH_GITHUB_SECRET con una OAuth App de GitHub cuyo
 #    callback sea http://localhost:3000/api/auth/callback/github
 
-# 3. Base de datos (PostgreSQL 16 en el puerto 5433) y migraciones
+# 3. Base de datos (PostgreSQL 16 en el puerto 5434) y migraciones
 pnpm db:up
 pnpm db:migrate
 

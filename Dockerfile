@@ -16,7 +16,7 @@ FROM base AS build
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN pnpm build \
- && pnpm exec esbuild scripts/migrate.ts --bundle --platform=node --format=esm --target=node22 \
+ && pnpm exec esbuild scripts/migrate.mts --bundle --platform=node --format=esm --target=node22 \
       --outfile=dist/migrate.mjs \
       --banner:js="import{createRequire}from'node:module';const require=createRequire(import.meta.url);"
 

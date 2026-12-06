@@ -16,3 +16,10 @@ export function getDb(): Db {
   }
   return global_.__repoHubDb;
 }
+
+/** Cierra el pool (tests y scripts). */
+export async function cerrarDb() {
+  await global_.__repoHubPool?.end();
+  global_.__repoHubPool = undefined;
+  global_.__repoHubDb = undefined;
+}

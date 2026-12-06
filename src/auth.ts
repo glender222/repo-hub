@@ -8,7 +8,9 @@
  *   `proyectos.token_owner_cifrado`. No se guarda el token de nadie más.
  */
 import NextAuth, { type DefaultSession } from "next-auth";
+import { getToken } from "next-auth/jwt";
 import GitHub from "next-auth/providers/github";
+import { headers } from "next/headers";
 import { cifrar } from "@/adapters/crypto";
 import { getEnv } from "@/env";
 import { registrarIngreso } from "@/services/miembros";
@@ -68,3 +70,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
   },
 });
+
+/**
+ * Token del owner con scope repo (cifrado), leído del JWT de la sesión en el
+ * servidor. No se expone en la sesión del cliente.
+ */
+export async function tokenRepoCifrado(): Promise<string | null> {
+  const h = await headers();
+  const https = h.get("x-forwarded-proto") === "https" || (process.env.AUTH_URL ?? "").startsWith("https://");
+  const t = await getToken({ req: { headers: h }, secret: getEnv().AUTH_SECRET, secureCookie: https });
+  return (t as (TokenRepoHub & object) | null)?.repoToken ?? null;
+}

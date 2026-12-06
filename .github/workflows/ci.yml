@@ -14,6 +14,17 @@ permissions:
 jobs:
   verificar:
     runs-on: ubuntu-latest
+    # PostgreSQL real para los tests de integración de los servicios.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci" --health-interval 5s --health-timeout 5s --health-retries 10
     # Valores falsos: el build y los tests no usan secretos reales ni red.
     env:
       DATABASE_URL: postgres://ci:ci@localhost:5432/ci
@@ -34,7 +45,10 @@ jobs:
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm typecheck
+      - run: pnpm db:migrate
       - run: pnpm test
+        env:
+          TEST_DATABASE: "1"
       - run: pnpm build
 
   # Solo en main y si "verificar" pasa: imagen a GHCR y despliegue por SSH en la VM.

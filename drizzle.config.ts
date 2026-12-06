@@ -4,5 +4,5 @@ export default defineConfig({
   dialect: "postgresql",
   schema: "./src/adapters/db/schema.ts",
   out: "./drizzle",
-  dbCredentials: { url: process.env.DATABASE_URL ?? "postgres://repohub:repohub@localhost:5433/repohub" },
+  dbCredentials: { url: process.env.DATABASE_URL ?? "postgres://repohub:repohub@localhost:5434/repohub" },
 });
