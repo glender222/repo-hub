@@ -31,6 +31,7 @@ describe("block-dangerous.sh", () => {
     `git push ${forzar}-with-lease`,
     "git push origin +main",
     `cd x && git -C repo push ${forzar}`,
+    `git add . && git commit -m "x\n\ny" && git push origin main ${forzar}`,
     "git reset --hard HEAD~1",
     "rm -rf /",
   ])("bloquea: %s", (command) => expect(correr("block-dangerous.sh", { tool_input: { command } })).toBe(2));
@@ -42,5 +43,9 @@ describe("block-dangerous.sh", () => {
     "git reset --soft HEAD~1",
     "rm -rf ./node_modules",
     "ls -f",
+    // El -f de otros comandos en la misma línea no es un push forzado.
+    'pkill -f "next dev"; git push -q origin main',
+    "git push origin main && curl -fsS https://ejemplo.test/api/health",
+    "git push -q origin main 2>&1 | tail -f",
   ])("permite: %s", (command) => expect(correr("block-dangerous.sh", { tool_input: { command } })).toBe(0));
 });
