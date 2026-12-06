@@ -10,11 +10,32 @@ import {
   type TareaVista,
 } from "@/domain/vista";
 import { BotonCopiar } from "./aviso-cruce";
+import {
+  BotonTarea,
+  CancelarItem,
+  CheckTarea,
+  NuevaDecisionForm,
+  NuevaTarea,
+  SelectorEstado,
+} from "./editor/controles";
+import { ModalItem } from "./editor/modal-item";
+import type { Editor } from "./editor/tipos";
 import { Icono } from "./icono";
 import { AvisosDeCruce } from "./tablero";
 import { Avatar, BadgeAgente, BadgeEstado, BOTON_PRIMARIO, BOTON_SECUNDARIO, ChipTipo, Mono, Seccion } from "./ui";
 
-export function Detalle({ proyecto, base, id }: { proyecto: Proyecto; base: string; id: string }) {
+export function Detalle({
+  proyecto,
+  base,
+  id,
+  editor,
+}: {
+  proyecto: Proyecto;
+  base: string;
+  id: string;
+  /** Sin editor (la demo), los controles se muestran deshabilitados. */
+  editor?: Editor;
+}) {
   const d = detalleItem(proyecto, id)!;
   const { item } = d;
   const owner = proyecto.miembro(item.owner);
@@ -55,13 +76,29 @@ export function Detalle({ proyecto, base, id }: { proyecto: Proyecto; base: stri
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-sm">
-            <button type="button" disabled title="Demo de solo lectura" className={BOTON_SECUNDARIO}>
-              Cancelar ítem
-            </button>
-            <button type="button" disabled title="Demo de solo lectura" className={BOTON_PRIMARIO}>
-              <Icono nombre="edit" className="text-[16px]" />
-              Editar ítem
-            </button>
+            {editor ? (
+              <>
+                <SelectorEstado editor={editor} itemId={item.id} estado={item.estado} />
+                {item.estado !== "cancelada" && <CancelarItem editor={editor} itemId={item.id} />}
+                <ModalItem
+                  editor={editor}
+                  items={proyecto.datos.items}
+                  siguienteId={item.id}
+                  item={item}
+                  boton="editar"
+                />
+              </>
+            ) : (
+              <>
+                <button type="button" disabled title="Demo de solo lectura" className={BOTON_SECUNDARIO}>
+                  Cancelar ítem
+                </button>
+                <button type="button" disabled title="Demo de solo lectura" className={BOTON_PRIMARIO}>
+                  <Icono nombre="edit" className="text-[16px]" />
+                  Editar ítem
+                </button>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -82,8 +119,15 @@ export function Detalle({ proyecto, base, id }: { proyecto: Proyecto; base: stri
             <div className="flex flex-col gap-sm">
               {d.tareas.length === 0 && <p className="text-body-md text-text-muted">Este ítem no tiene tareas.</p>}
               {d.tareas.map((t) => (
-                <FilaTarea key={t.id} tarea={t} proyecto={proyecto} />
+                <FilaTarea key={t.id} tarea={t} proyecto={proyecto} itemId={item.id} editor={editor} />
               ))}
+              {editor && item.estado !== "cancelada" && (
+                <NuevaTarea
+                  editor={editor}
+                  itemId={item.id}
+                  tareas={item.tareas.map((t) => ({ id: t.id, titulo: t.titulo }))}
+                />
+              )}
             </div>
           </Seccion>
 
@@ -186,6 +230,7 @@ export function Detalle({ proyecto, base, id }: { proyecto: Proyecto; base: stri
                   </details>
                 );
               })}
+              {editor && <NuevaDecisionForm editor={editor} itemId={item.id} />}
             </div>
           </Seccion>
 
@@ -286,7 +331,17 @@ export function Detalle({ proyecto, base, id }: { proyecto: Proyecto; base: stri
   );
 }
 
-function FilaTarea({ tarea: t, proyecto }: { tarea: TareaVista; proyecto: Proyecto }) {
+function FilaTarea({
+  tarea: t,
+  proyecto,
+  itemId,
+  editor,
+}: {
+  tarea: TareaVista;
+  proyecto: Proyecto;
+  itemId: string;
+  editor?: Editor;
+}) {
   const asignado = t.asignado ? proyecto.miembro(t.asignado) : null;
   const bloqueada = t.estado === "bloqueada";
   return (
@@ -296,19 +351,23 @@ function FilaTarea({ tarea: t, proyecto }: { tarea: TareaVista; proyecto: Proyec
       }`}
     >
       <div className="flex min-w-0 items-center gap-sm">
-        <span
-          role="checkbox"
-          aria-checked={t.hecha}
-          aria-disabled
-          aria-label={
-            bloqueada ? `${t.id} bloqueada por ${t.depende_de}` : `${t.id} ${t.hecha ? "hecha" : "pendiente"}`
-          }
-          className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-            t.hecha ? "border-success bg-success text-background" : bloqueada ? "border-border" : "border-text-muted"
-          }`}
-        >
-          {t.hecha && <Icono nombre="check" className="text-[12px]" />}
-        </span>
+        {editor ? (
+          <CheckTarea editor={editor} itemId={itemId} taskId={t.id} hecha={t.hecha} bloqueada={bloqueada} />
+        ) : (
+          <span
+            role="checkbox"
+            aria-checked={t.hecha}
+            aria-disabled
+            aria-label={
+              bloqueada ? `${t.id} bloqueada por ${t.depende_de}` : `${t.id} ${t.hecha ? "hecha" : "pendiente"}`
+            }
+            className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+              t.hecha ? "border-success bg-success text-background" : bloqueada ? "border-border" : "border-text-muted"
+            }`}
+          >
+            {t.hecha && <Icono nombre="check" className="text-[12px]" />}
+          </span>
+        )}
         <Mono className="shrink-0 text-text-muted">{t.id}</Mono>
         {t.estado === "tomada" && (
           <span className="inline-flex shrink-0 items-center gap-xs rounded-full bg-info px-sm py-xs text-label-sm text-background">
@@ -347,7 +406,18 @@ function FilaTarea({ tarea: t, proyecto }: { tarea: TareaVista; proyecto: Proyec
           ) : (
             <span className="text-label-sm text-text-muted">{asignado.nombre}</span>
           )}
+          {editor && !t.hecha && (t.asignado === editor.yo || editor.esOwner) && (
+            <BotonTarea editor={editor} itemId={itemId} taskId={t.id} op="liberar" />
+          )}
         </div>
+      ) : editor && !t.hecha ? (
+        <BotonTarea
+          editor={editor}
+          itemId={itemId}
+          taskId={t.id}
+          op="tomar"
+          bloqueadaPor={bloqueada ? t.depende_de : null}
+        />
       ) : (
         <button
           type="button"
