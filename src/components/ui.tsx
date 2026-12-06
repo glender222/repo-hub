@@ -103,5 +103,10 @@ export function Seccion({
 export const BOTON_SECUNDARIO =
   "inline-flex items-center justify-center gap-sm rounded-md border border-border bg-surface-raised px-md py-sm text-label-sm text-text transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60";
 
+/** Salidas discretas ("Cancelar", "Cerrar") al lado de otro botón. */
+export const BOTON_DISCRETO =
+  "inline-flex items-center justify-center rounded-md px-sm py-sm text-label-sm text-text-muted transition-colors hover:text-text focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none";
+
+/** Una sola por pantalla (DESIGN.md). Un diálogo cuenta como otra pantalla. */
 export const BOTON_PRIMARIO =
   "inline-flex items-center justify-center gap-sm rounded-md bg-primary px-md py-sm text-label-sm text-on-primary transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60";

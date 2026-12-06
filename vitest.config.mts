@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: {
@@ -12,6 +12,8 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts", "src/**/*.test.ts"],
+    // Las pantallas necesitan la app construida: vitest.pantallas.config.mts.
+    exclude: [...configDefaults.exclude, "tests/pantallas/**"],
     setupFiles: ["tests/setup.ts"],
     // Con base real, los archivos de integración comparten tablas: uno a la vez.
     fileParallelism: !process.env.TEST_DATABASE,

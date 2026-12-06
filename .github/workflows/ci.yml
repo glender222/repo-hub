@@ -50,6 +50,8 @@ jobs:
         env:
           TEST_DATABASE: "1"
       - run: pnpm build
+      # HTML de la app recién construida, con una base propia y GitHub simulado.
+      - run: pnpm test:pantallas
 
   # Solo en main y si "verificar" pasa: imagen a GHCR y despliegue por SSH en la VM.
   desplegar:

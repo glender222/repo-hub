@@ -9,6 +9,7 @@
  * La rama hub lleva su historia (HU-20): `editarFuera(autor, {ruta: contenido | null})`
  * agrega un commit que no es de hub-bot, y PATCH /git/refs rechaza lo que no sea avance directo.
  * `permisos` (HU-17) responde a /collaborators/:handle/permission.
+ * `cuenta` son los repos que ve el usuario (GET /user/repos, paginado).
  */
 import { createHash } from "node:crypto";
 import { http, HttpResponse } from "msw";
@@ -77,6 +78,9 @@ export function githubFalso(owner = "glender222", repo = "pagos-app") {
   };
   const llamadas = { compare: 0, prFiles: 0 };
   const info = { default_branch: "main", private: true, permissions: { push: true, admin: true } };
+  const cuenta: { full_name: string; private?: boolean; archived?: boolean; permissions?: { push: boolean } }[] = [
+    { full_name: `${owner}/${repo}` },
+  ];
   const raiz = `https://api.github.com/repos/${owner}/${repo}`;
   const ruta = (url: string) => decodeURIComponent(new URL(url).pathname.split("/contents/")[1] ?? "");
   const rama = (n: string) => ramas.get(n);
@@ -89,6 +93,21 @@ export function githubFalso(owner = "glender222", repo = "pagos-app") {
   };
 
   const handlers = [
+    http.get("https://api.github.com/user/repos", ({ request }) => {
+      const q = new URL(request.url).searchParams;
+      const n = Number(q.get("per_page") ?? 30);
+      const desde = (Number(q.get("page") ?? 1) - 1) * n;
+      return HttpResponse.json(
+        cuenta.slice(desde, desde + n).map((r) => ({
+          private: true,
+          archived: false,
+          permissions: { push: true, admin: true },
+          pushed_at: "2026-12-06T10:00:00Z",
+          ...r,
+        })),
+      );
+    }),
+
     http.get(raiz, () => HttpResponse.json({ name: repo, owner: { login: owner }, ...info })),
 
     http.get(`${raiz}/contents/*`, ({ request }) => {
@@ -357,6 +376,7 @@ export function githubFalso(owner = "glender222", repo = "pagos-app") {
   };
 
   return {
+    cuenta,
     historia,
     permisos,
     editarFuera,

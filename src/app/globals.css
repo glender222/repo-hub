@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Tokens del diseño de Stitch (proyecto "repohub") */
+/* Tokens de DESIGN.md, la fuente del diseño (tests/diseno.test.ts los compara) */
 @theme {
   --color-background: #0b0d12;
   --color-surface: #12151c;

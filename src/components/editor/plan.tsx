@@ -6,7 +6,7 @@ import { elegirPlan, invitar } from "@/app/p/acciones";
 import { DIAS_INVITACION, PRECIO_TEAM, type Plan } from "@/domain/planes";
 import { BotonCopiar } from "../aviso-cruce";
 import { Icono } from "../icono";
-import { BOTON_PRIMARIO, BOTON_SECUNDARIO } from "../ui";
+import { BOTON_DISCRETO, BOTON_SECUNDARIO } from "../ui";
 import { useAccion } from "./accion";
 import type { Editor } from "./tipos";
 
@@ -70,10 +70,15 @@ export function CambiarPlan({ editor, plan }: { editor?: Editor; plan: Plan }) {
         {!puede && " Solo el owner del proyecto puede cambiar el plan."}
       </p>
       <div className="flex flex-wrap items-center gap-sm">
-        <button type="button" disabled={!puede || pendiente} onClick={() => cambiar("team")} className={BOTON_PRIMARIO}>
+        <button
+          type="button"
+          disabled={!puede || pendiente}
+          onClick={() => cambiar("team")}
+          className={BOTON_SECUNDARIO}
+        >
           {pendiente ? "Activando…" : "Activar Team (simulado)"}
         </button>
-        <button type="button" onClick={() => setAbierto(false)} className={BOTON_SECUNDARIO}>
+        <button type="button" onClick={() => setAbierto(false)} className={BOTON_DISCRETO}>
           Cerrar
         </button>
         {alerta}

@@ -12,7 +12,7 @@ import {
   type Resultado,
 } from "@/app/p/acciones";
 import { Icono } from "../icono";
-import { BOTON_PRIMARIO, BOTON_SECUNDARIO } from "../ui";
+import { BOTON_DISCRETO, BOTON_SECUNDARIO } from "../ui";
 import type { Editor } from "./tipos";
 
 function useAccion() {
@@ -184,10 +184,10 @@ export function NuevaTarea({
           </option>
         ))}
       </select>
-      <button type="submit" disabled={pendiente || !titulo.trim()} className={BOTON_PRIMARIO}>
+      <button type="submit" disabled={pendiente || !titulo.trim()} className={BOTON_SECUNDARIO}>
         Agregar
       </button>
-      <button type="button" onClick={() => setAbierto(false)} className={BOTON_SECUNDARIO}>
+      <button type="button" onClick={() => setAbierto(false)} className={BOTON_DISCRETO}>
         Cancelar
       </button>
       <MensajeError error={error} />
@@ -254,10 +254,10 @@ export function NuevaDecisionForm({ editor, itemId }: { editor: Editor; itemId: 
         className={campo}
       />
       <div className="flex items-center gap-sm">
-        <button type="submit" disabled={pendiente} className={BOTON_PRIMARIO}>
+        <button type="submit" disabled={pendiente} className={BOTON_SECUNDARIO}>
           Registrar
         </button>
-        <button type="button" onClick={() => setAbierto(false)} className={BOTON_SECUNDARIO}>
+        <button type="button" onClick={() => setAbierto(false)} className={BOTON_DISCRETO}>
           Cancelar
         </button>
         <MensajeError error={error} />

@@ -6,7 +6,7 @@ import { useState, useTransition } from "react";
 import { crearToken, guardarConfig, revocarTokenAgente } from "@/app/p/acciones";
 import { BotonCopiar } from "../aviso-cruce";
 import { Icono } from "../icono";
-import { BOTON_PRIMARIO, BOTON_SECUNDARIO } from "../ui";
+import { BOTON_DISCRETO, BOTON_PRIMARIO, BOTON_SECUNDARIO } from "../ui";
 import type { Editor } from "./tipos";
 
 export type TokenVista = { id: number; nombre: string; creado: string; ultimoUso: string | null };
@@ -165,13 +165,13 @@ export function MiAgente({
             type="submit"
             disabled={!editor || pendiente}
             title={editor ? undefined : "Demo de solo lectura"}
-            className={BOTON_PRIMARIO}
+            className={BOTON_SECUNDARIO}
           >
             <Icono nombre="key" className="text-[16px]" />
             {pendiente ? "Creando…" : "Crear token"}
           </button>
           {tokens.length > 0 && (
-            <button type="button" onClick={() => setFormulario(false)} className={BOTON_SECUNDARIO}>
+            <button type="button" onClick={() => setFormulario(false)} className={BOTON_DISCRETO}>
               Cancelar
             </button>
           )}

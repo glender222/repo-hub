@@ -36,11 +36,12 @@ pnpm dev
 ### Verificación
 
 ```bash
-pnpm lint        # ESLint
-pnpm typecheck   # tsc --noEmit
-pnpm test        # Vitest: dominio, contratos y hooks (sin red: GitHub y OpenAI se simulan)
-pnpm build       # build de producción (output standalone)
-pnpm verify      # todo lo anterior, en orden
+pnpm lint            # ESLint
+pnpm typecheck       # tsc --noEmit
+pnpm test            # Vitest: dominio, contratos y hooks (sin red: GitHub y OpenAI se simulan)
+pnpm build           # build de producción (output standalone)
+pnpm test:pantallas  # el HTML de la app construida, con una base propia (necesita `pnpm db:up`)
+pnpm verify          # todo lo anterior, en orden
 ```
 
 ## Arquitectura
@@ -57,6 +58,7 @@ pnpm verify      # todo lo anterior, en orden
 - **Datos de la demo:** `src/demo/hub/` contiene el proyecto `pagos-app` (PAY-8 a PAY-14, DEC-2 y DEC-3). `scripts/sembrar-demo.mts` siembra ese mismo plan, con ramas y PRs, en un repo real.
 - **Ediciones externas:** un commit en la rama hub que no es de `hub-bot` abre una alerta roja. El owner la acepta (si los archivos cumplen el esquema) o la revierte con otro commit.
 - **Onboarding con IA:** se genera con OpenAI (`OPENAI_API_KEY` y `OPENAI_MODEL`, opcionales) a partir del índice; el código no se envía. Si la respuesta menciona un ítem, una decisión, un módulo o una persona que no existe, se descarta.
+- **Diseño:** [DESIGN.md](DESIGN.md) es la fuente de los colores, la tipografía, los componentes y las reglas de la interfaz. Los tests comparan sus tokens con los de la app y cuentan las acciones primarias de cada pantalla.
 - **Planes:** el Gratis incluye 1 proyecto por owner, 5 miembros y 5 onboardings al mes (`src/domain/planes.ts`). El cobro del plan Team es simulado.
 
 ## Despliegue

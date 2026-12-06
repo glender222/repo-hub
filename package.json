@@ -10,12 +10,13 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:pantallas": "vitest run --config vitest.pantallas.config.mts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:up": "docker compose -f compose.dev.yml up -d",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.mts",
-    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:pantallas"
   },
   "dependencies": {
     "@octokit/rest": "^22.0.1",
