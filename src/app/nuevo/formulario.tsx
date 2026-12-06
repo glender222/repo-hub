@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState, useMemo, useState } from "react";
 import { Icono } from "@/components/icono";
+import { PRECIO_TEAM } from "@/domain/planes";
 import { claveSugerida as sugerir, esClaveValida } from "@/domain/clave";
 import type { RepoDisponible } from "@/services/proyectos";
 import { crear, type EstadoForm } from "./acciones";
@@ -10,7 +11,16 @@ import { crear, type EstadoForm } from "./acciones";
 const ENTRADA =
   "w-full rounded-md border border-border bg-background px-sm py-sm font-mono text-mono-sm text-text focus:border-primary focus:ring-2 focus:ring-primary focus:outline-none";
 
-export function FormularioNuevo({ repos, hayProyectos }: { repos: RepoDisponible[]; hayProyectos: boolean }) {
+export function FormularioNuevo({
+  repos,
+  hayProyectos,
+  sinCupo,
+}: {
+  repos: RepoDisponible[];
+  hayProyectos: boolean;
+  /** Ya usa su proyecto del plan Gratis: este tiene que ser Team (HU-18). */
+  sinCupo: boolean;
+}) {
   const [estado, accion, enviando] = useActionState<EstadoForm, FormData>(crear, { error: null });
   const [busqueda, setBusqueda] = useState("");
   const [elegido, setElegido] = useState<string | null>(repos[0]?.completo ?? null);
@@ -21,6 +31,7 @@ export function FormularioNuevo({ repos, hayProyectos }: { repos: RepoDisponible
     [repos, busqueda],
   );
   const claveValida = esClaveValida(clave);
+  const [team, setTeam] = useState(false);
 
   function elegir(r: RepoDisponible) {
     setElegido(r.completo);
@@ -174,6 +185,32 @@ export function FormularioNuevo({ repos, hayProyectos }: { repos: RepoDisponible
         </ol>
       </section>
 
+      {sinCupo && (
+        <section
+          aria-labelledby="t-plan"
+          className="flex flex-col gap-sm rounded-lg border border-l-4 border-border border-l-warning bg-surface p-md"
+        >
+          <h2 id="t-plan" className="font-headline text-headline-md">
+            Llegaste al límite del plan Gratis
+          </h2>
+          <p className="text-body-md text-text-muted">
+            El plan Gratis incluye 1 proyecto por owner y ya tienes uno. Este puede ir con el plan Team ({PRECIO_TEAM}),
+            sin límite de proyectos, miembros ni onboardings.
+          </p>
+          <label className="flex items-center gap-sm text-body-md">
+            <input
+              type="checkbox"
+              name="plan"
+              value="team"
+              checked={team}
+              onChange={(e) => setTeam(e.target.checked)}
+              className="accent-primary"
+            />
+            Crear con el plan Team (cobro simulado: no se cobra nada)
+          </label>
+        </section>
+      )}
+
       {estado.error && (
         <p
           role="alert"
@@ -194,7 +231,7 @@ export function FormularioNuevo({ repos, hayProyectos }: { repos: RepoDisponible
         )}
         <button
           type="submit"
-          disabled={!elegido || !claveValida || enviando}
+          disabled={!elegido || !claveValida || enviando || (sinCupo && !team)}
           className="inline-flex items-center justify-center gap-sm rounded-md bg-primary px-md py-sm text-label-sm text-on-primary transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {enviando && <Icono nombre="progress_activity" className="animate-spin text-[16px]" />}

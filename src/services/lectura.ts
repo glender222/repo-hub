@@ -4,12 +4,13 @@
  * equipo, sus agentes y la actividad.
  */
 import "server-only";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { descifrar } from "@/adapters/crypto";
 import { getDb } from "@/adapters/db/client";
 import {
   actividad,
   decisionesIndice,
+  edicionesExternas,
   itemsIndice,
   membresias,
   miembros,
@@ -32,13 +33,25 @@ import {
 import { getEnv } from "@/env";
 import { clavesDescartadas } from "./alertas";
 
+export type ExternaVista = {
+  sha: string;
+  autor: string;
+  mensaje: string;
+  archivos: string[];
+  /** Todos sus archivos cumplen el esquema, así que se puede aceptar. */
+  cumple: boolean;
+};
+
 export type ProyectoCargado = {
   proyecto: Proyecto;
   id: number;
+  ownerId: number;
   rol: "owner" | "miembro";
   plan: "gratis" | "team";
   /** Archivos de la rama hub que no cumplen el esquema (no se muestran). */
   invalidos: string[];
+  /** Commits en la rama hub que no hizo hub-bot y siguen sin resolver (HU-20). */
+  externas: ExternaVista[];
   hub: RamaHub;
 };
 
@@ -88,7 +101,7 @@ export async function cargarProyecto(
   const { p, rol } = fila;
   const db = getDb();
 
-  const [items, decisiones, filasRamas, equipo, agentes, eventos, , descartadas] = await Promise.all([
+  const [items, decisiones, filasRamas, equipo, agentes, eventos, , descartadas, externas] = await Promise.all([
     db.select({ datos: itemsIndice.datos }).from(itemsIndice).where(eq(itemsIndice.proyectoId, p.id)),
     db.select({ datos: decisionesIndice.datos }).from(decisionesIndice).where(eq(decisionesIndice.proyectoId, p.id)),
     db.select().from(ramas).where(eq(ramas.proyectoId, p.id)),
@@ -108,6 +121,11 @@ export async function cargarProyecto(
       .set({ ultimoAcceso: new Date() })
       .where(and(eq(membresias.proyectoId, p.id), eq(membresias.miembroId, miembro.id))),
     clavesDescartadas(p.id),
+    db
+      .select()
+      .from(edicionesExternas)
+      .where(and(eq(edicionesExternas.proyectoId, p.id), eq(edicionesExternas.estado, "abierta")))
+      .orderBy(asc(edicionesExternas.fecha)),
   ]);
 
   const config = p.config ? Config.parse(p.config) : leerConfig(`clave: ${p.clave}\n`);
@@ -152,5 +170,20 @@ export async function cargarProyecto(
     descartadas,
     ahora: new Date().toISOString(),
   });
-  return { proyecto, id: p.id, rol, plan: p.plan, invalidos: p.archivosInvalidos, hub };
+  return {
+    proyecto,
+    id: p.id,
+    ownerId: p.ownerId,
+    rol,
+    plan: p.plan,
+    invalidos: p.archivosInvalidos,
+    externas: externas.map((e) => ({
+      sha: e.sha,
+      autor: e.autor,
+      mensaje: e.mensaje,
+      archivos: e.archivos,
+      cumple: !e.archivos.some((a) => p.archivosInvalidos.includes(a)),
+    })),
+    hub,
+  };
 }

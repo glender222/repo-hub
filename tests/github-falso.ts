@@ -6,6 +6,9 @@
  * Los atajos `poner`, `contenido` y `archivos` trabajan sobre la rama hub.
  * Ramas de trabajo y PRs (HU-08): `ramaTrabajo(nombre, {...})` y `prTrabajo({...})`
  * alimentan GET /branches, /compare/base...rama, /pulls y /pulls/:n/files.
+ * La rama hub lleva su historia (HU-20): `editarFuera(autor, {ruta: contenido | null})`
+ * agrega un commit que no es de hub-bot, y PATCH /git/refs rechaza lo que no sea avance directo.
+ * `permisos` (HU-17) responde a /collaborators/:handle/permission.
  */
 import { createHash } from "node:crypto";
 import { http, HttpResponse } from "msw";
@@ -46,6 +49,32 @@ export function githubFalso(owner = "glender222", repo = "pagos-app") {
   const prs: { number: number; head: string; base: string; title: string; html_url: string }[] = [];
   const trabajo = new Map<string, RamaTrabajo>();
   const prsTrabajo: PrTrabajo[] = [];
+  const permisos = new Map<string, string>([[owner, "admin"]]);
+  type Foto = {
+    sha: string;
+    parents: string[];
+    message: string;
+    author: Commit["autor"];
+    committer: Commit["autor"];
+    archivos: Map<string, Entrada>;
+  };
+  const historia: Foto[] = []; // rama hub, del más viejo al más nuevo
+  const fotos = new Map<string, Foto>();
+  const arboles = new Map<string, Map<string, Entrada>>(); // trees creados con base_tree
+  const contenidos = new Map<string, string>(); // sha de Entrada → contenido
+  const registrar = (sha: string, message: string, author: Commit["autor"], committer = author) => {
+    const previo = historia.at(-1);
+    const f = {
+      sha,
+      message,
+      author,
+      committer,
+      parents: previo ? [previo.sha] : [],
+      archivos: new Map(ramas.get("hub")),
+    };
+    historia.push(f);
+    fotos.set(sha, f);
+  };
   const llamadas = { compare: 0, prFiles: 0 };
   const info = { default_branch: "main", private: true, permissions: { push: true, admin: true } };
   const raiz = `https://api.github.com/repos/${owner}/${repo}`;
@@ -54,7 +83,9 @@ export function githubFalso(owner = "glender222", repo = "pagos-app") {
 
   const poner = (r: string, contenido: string, en = "hub") => {
     if (!ramas.has(en)) ramas.set(en, new Map());
-    ramas.get(en)!.set(r, { contenido, sha: shaDe(en + r + contenido) });
+    const sha = shaDe(en + r + contenido);
+    contenidos.set(sha, contenido);
+    ramas.get(en)!.set(r, { contenido, sha });
   };
 
   const handlers = [
@@ -117,10 +148,9 @@ export function githubFalso(owner = "glender222", repo = "pagos-app") {
       const contenido = Buffer.from(body.content, "base64").toString("utf8");
       poner(r, contenido, body.branch);
       commits.push({ rama: body.branch, ruta: r, mensaje: body.message, autor: body.author, contenido });
-      return HttpResponse.json({
-        content: { path: r, sha: archivos.get(r)!.sha },
-        commit: { sha: shaDe(`commit-${commits.length}`) },
-      });
+      const commit = shaDe(`commit-${commits.length}`);
+      if (body.branch === "hub") registrar(commit, body.message, body.author);
+      return HttpResponse.json({ content: { path: r, sha: archivos.get(r)!.sha }, commit: { sha: commit } });
     }),
 
     http.post(`${raiz}/git/blobs`, async ({ request }) => {
@@ -132,9 +162,19 @@ export function githubFalso(owner = "glender222", repo = "pagos-app") {
     }),
 
     http.post(`${raiz}/git/trees`, async ({ request }) => {
-      const b = (await request.json()) as { tree: { path: string; sha: string }[]; base_tree?: string };
+      const b = (await request.json()) as { tree: { path: string; sha: string | null }[]; base_tree?: string };
+      if (b.base_tree) {
+        const archivos = new Map(fotos.get(b.base_tree.replace(/^t:/, ""))!.archivos);
+        for (const e of b.tree) {
+          if (e.sha === null) archivos.delete(e.path);
+          else archivos.set(e.path, { sha: e.sha, contenido: contenidos.get(e.sha)! });
+        }
+        const sha = shaDe(`arbol ${arboles.size} ${JSON.stringify(b.tree)}`);
+        arboles.set(sha, archivos);
+        return HttpResponse.json({ sha }, { status: 201 });
+      }
       const sha = shaDe(`tree ${JSON.stringify(b.tree)}`);
-      trees.set(sha, b.tree);
+      trees.set(sha, b.tree as { path: string; sha: string }[]);
       return HttpResponse.json({ sha }, { status: 201 });
     }),
 
@@ -167,14 +207,74 @@ export function githubFalso(owner = "glender222", repo = "pagos-app") {
           padres: c.parents,
         });
       }
+      if (nombre === "hub") registrar(b.sha, c.message, c.author);
       return HttpResponse.json({ ref: b.ref, object: { sha: b.sha } }, { status: 201 });
     }),
 
     http.get(`${raiz}/git/ref/*`, ({ request }) => {
       const nombre = decodeURIComponent(new URL(request.url).pathname.split("/git/ref/")[1]!).replace(/^heads\//, "");
       if (!ramas.has(nombre)) return HttpResponse.json({ message: "Not Found" }, { status: 404 });
-      return HttpResponse.json({ ref: `refs/heads/${nombre}`, object: { sha: `head:${nombre}` } });
+      return HttpResponse.json({
+        ref: `refs/heads/${nombre}`,
+        object: { sha: (nombre === "hub" && historia.at(-1)?.sha) || `head:${nombre}` },
+      });
     }),
+
+    http.patch(`${raiz}/git/refs/*`, async ({ request }) => {
+      const b = (await request.json()) as { sha: string; force?: boolean };
+      const c = gitCommits.get(b.sha)!;
+      if (b.force || c.parents[0] !== historia.at(-1)?.sha) {
+        return HttpResponse.json({ message: "Update is not a fast forward" }, { status: 422 });
+      }
+      ramas.set("hub", new Map(arboles.get(c.tree)!));
+      registrar(b.sha, c.message, c.author);
+      return HttpResponse.json({ object: { sha: b.sha } });
+    }),
+
+    http.get(`${raiz}/git/commits/:sha`, ({ params }) => {
+      const f = fotos.get(String(params.sha))!;
+      return HttpResponse.json({ sha: f.sha, tree: { sha: `t:${f.sha}` }, parents: f.parents.map((sha) => ({ sha })) });
+    }),
+
+    http.get(`${raiz}/git/trees/:sha`, ({ params }) =>
+      HttpResponse.json({
+        tree: [...fotos.get(String(params.sha))!.archivos].map(([path, e]) => ({
+          path,
+          sha: e.sha,
+          type: "blob",
+          mode: "100644",
+        })),
+      }),
+    ),
+
+    http.get(`${raiz}/commits`, ({ request }) => {
+      const q = new URL(request.url).searchParams;
+      if (q.get("sha") !== "hub") return HttpResponse.json([]);
+      const n = Number(q.get("per_page") ?? 30);
+      const desde = (Number(q.get("page") ?? 1) - 1) * n;
+      return HttpResponse.json(
+        [...historia]
+          .reverse()
+          .slice(desde, desde + n)
+          .map((f) => ({ sha: f.sha, commit: { message: f.message, author: f.author, committer: f.committer } })),
+      );
+    }),
+
+    http.get(`${raiz}/commits/:sha`, ({ params }) => {
+      const f = fotos.get(String(params.sha))!;
+      const antes = fotos.get(f.parents[0] ?? "")?.archivos ?? new Map<string, Entrada>();
+      const rutas = [...new Set([...antes.keys(), ...f.archivos.keys()])];
+      return HttpResponse.json({
+        sha: f.sha,
+        author: { login: f.author.name },
+        commit: { message: f.message, author: f.author, committer: f.committer },
+        files: rutas.filter((r) => antes.get(r)?.sha !== f.archivos.get(r)?.sha).map((filename) => ({ filename })),
+      });
+    }),
+
+    http.get(`${raiz}/collaborators/:handle/permission`, ({ params }) =>
+      HttpResponse.json({ permission: permisos.get(String(params.handle)) ?? "none" }),
+    ),
 
     http.get(`${raiz}/pulls`, ({ request }) => {
       const q = new URL(request.url).searchParams;
@@ -240,7 +340,26 @@ export function githubFalso(owner = "glender222", repo = "pagos-app") {
     }),
   ];
 
+  /** Commit hecho fuera de Repo Hub (por ejemplo, desde la web de GitHub). */
+  const editarFuera = (autor: string, cambios: Record<string, string | null>, mensaje = "Update a mano") => {
+    for (const [r, contenido] of Object.entries(cambios)) {
+      if (contenido === null) ramas.get("hub")!.delete(r);
+      else poner(r, contenido);
+    }
+    const sha = shaDe(`fuera ${historia.length} ${mensaje}`);
+    registrar(
+      sha,
+      mensaje,
+      { name: autor, email: `${autor}@example.com` },
+      { name: "GitHub", email: "noreply@github.com" },
+    );
+    return sha;
+  };
+
   return {
+    historia,
+    permisos,
+    editarFuera,
     llamadas,
     ramaTrabajo: (nombre: string, r: RamaTrabajo) => trabajo.set(nombre, r),
     borrarRama: (nombre: string) => trabajo.delete(nombre),

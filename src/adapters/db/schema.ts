@@ -50,6 +50,8 @@ export const proyectos = pgTable(
     config: jsonb("config"),
     /** Archivos de la rama hub que no cumplen el esquema (se avisan en la UI). */
     archivosInvalidos: jsonb("archivos_invalidos").$type<string[]>().notNull().default([]),
+    /** Último commit de la rama hub ya revisado en busca de ediciones externas (HU-20). */
+    hubSha: text("hub_sha"),
     creado: timestamp("creado", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("proyectos_repo_idx").on(t.repoOwner, t.repoNombre)],
@@ -177,4 +179,63 @@ export const tokensAgente = pgTable(
     revocado: timestamp("revocado", { withTimezone: true }),
   },
   (t) => [index("tokens_agente_miembro_idx").on(t.proyectoId, t.miembroId)],
+);
+
+/** Links de invitación (HU-17): se guarda solo el hash; un link nuevo reemplaza al anterior. */
+export const invitaciones = pgTable(
+  "invitaciones",
+  {
+    id: serial("id").primaryKey(),
+    proyectoId: integer("proyecto_id")
+      .notNull()
+      .references(() => proyectos.id, { onDelete: "cascade" }),
+    creadaPor: integer("creada_por")
+      .notNull()
+      .references(() => miembros.id, { onDelete: "cascade" }),
+    /** sha256 del token del link, en hex. */
+    hash: text("hash").notNull().unique(),
+    creada: timestamp("creada", { withTimezone: true }).notNull().defaultNow(),
+    vence: timestamp("vence", { withTimezone: true }).notNull(),
+    revocada: timestamp("revocada", { withTimezone: true }),
+  },
+  (t) => [index("invitaciones_proyecto_idx").on(t.proyectoId)],
+);
+
+/** Resúmenes generados con IA (HU-16). El último es el que se muestra; el conteo mensual aplica el límite del plan. */
+export const onboardings = pgTable(
+  "onboardings",
+  {
+    id: serial("id").primaryKey(),
+    proyectoId: integer("proyecto_id")
+      .notNull()
+      .references(() => proyectos.id, { onDelete: "cascade" }),
+    miembroId: integer("miembro_id").references(() => miembros.id, { onDelete: "set null" }),
+    datos: jsonb("datos").notNull(),
+    modelo: text("modelo").notNull(),
+    fuentesItems: integer("fuentes_items").notNull(),
+    fuentesDecisiones: integer("fuentes_decisiones").notNull(),
+    creado: timestamp("creado", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("onboardings_proyecto_idx").on(t.proyectoId, t.creado)],
+);
+
+export const estadoExternaEnum = pgEnum("estado_externa", ["abierta", "aceptada", "revertida"]);
+
+/** Commits en la rama hub que no hizo hub-bot (HU-20). */
+export const edicionesExternas = pgTable(
+  "ediciones_externas",
+  {
+    proyectoId: integer("proyecto_id")
+      .notNull()
+      .references(() => proyectos.id, { onDelete: "cascade" }),
+    sha: text("sha").notNull(),
+    autor: text("autor").notNull(),
+    mensaje: text("mensaje").notNull(),
+    archivos: jsonb("archivos").$type<string[]>().notNull(),
+    fecha: timestamp("fecha", { withTimezone: true }).notNull(),
+    estado: estadoExternaEnum("estado").notNull().default("abierta"),
+    resueltaPor: integer("resuelta_por").references(() => miembros.id, { onDelete: "set null" }),
+    resuelta: timestamp("resuelta", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.proyectoId, t.sha] })],
 );

@@ -6,10 +6,15 @@
  * mostrarlo en la pantalla.
  */
 import { revalidatePath } from "next/cache";
+import { ErrorIA } from "@/adapters/openai/cliente";
 import { auth } from "@/auth";
 import { esHubError } from "@/domain/errores";
 import { contextoDe, type Contexto } from "@/services/contexto";
 import { descartarCruce } from "@/services/alertas";
+import { aceptarExterna, revertirExterna } from "@/services/externas";
+import { crearInvitacion } from "@/services/invitaciones";
+import { generarOnboarding } from "@/services/onboarding";
+import { cambiarPlan } from "@/services/planes";
 import { recordDecision } from "@/services/decisiones";
 import { sincronizar } from "@/services/sincronizacion";
 import { createItem, updateItem } from "@/services/items";
@@ -32,7 +37,7 @@ async function ejecutar(
     revalidatePath(`/p/${owner}/${repo}`, "layout");
     return { error: null, ...(r ?? {}) };
   } catch (e) {
-    if (esHubError(e)) return { error: e.message };
+    if (esHubError(e) || e instanceof ErrorIA) return { error: e.message };
     console.error("acción de la UI", e);
     return { error: "GitHub no respondió como esperábamos. Prueba de nuevo en un momento." };
   }
@@ -194,5 +199,35 @@ export async function guardarConfig(
 ) {
   return ejecutar(owner, repo, async (ctx) => {
     await updateConfig(ctx, c);
+  });
+}
+
+/** HU-16: generar (o regenerar) el resumen con IA. */
+export async function regenerarOnboarding(owner: string, repo: string) {
+  return ejecutar(owner, repo, async (ctx) => {
+    await generarOnboarding(ctx);
+  });
+}
+
+/** HU-17: link de invitación nuevo (reemplaza al anterior). El token se devuelve una sola vez. */
+export async function invitar(owner: string, repo: string) {
+  return ejecutar(owner, repo, async (ctx) => {
+    const { token } = await crearInvitacion(ctx);
+    return { token };
+  });
+}
+
+/** HU-18: cambiar de plan (cobro simulado). */
+export async function elegirPlan(owner: string, repo: string, plan: "gratis" | "team") {
+  return ejecutar(owner, repo, async (ctx) => {
+    await cambiarPlan(ctx, plan === "team" ? "team" : "gratis");
+  });
+}
+
+/** HU-20: aceptar o revertir un commit ajeno a hub-bot en la rama hub. */
+export async function resolverExterna(owner: string, repo: string, sha: string, accion: "aceptar" | "revertir") {
+  return ejecutar(owner, repo, async (ctx) => {
+    if (accion === "aceptar") await aceptarExterna(ctx, sha);
+    else await revertirExterna(ctx, sha);
   });
 }

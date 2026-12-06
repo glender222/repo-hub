@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Shell } from "@/components/shell";
 import { Tablero } from "@/components/tablero";
-import { AvisoInvalidos } from "./aviso-invalidos";
+import { AvisoHub } from "./aviso-hub";
 import { proyectoDeLaRuta } from "./cargar";
 
 export async function generateMetadata({ params }: PageProps<"/p/[owner]/[repo]">): Promise<Metadata> {
@@ -12,9 +12,14 @@ export async function generateMetadata({ params }: PageProps<"/p/[owner]/[repo]"
 export default async function TableroProyecto({ params, searchParams }: PageProps<"/p/[owner]/[repo]">) {
   const { owner, repo } = await params;
   const { canceladas } = await searchParams;
-  const { proyecto, base, invalidos, editor, siguienteId } = await proyectoDeLaRuta(owner, repo);
+  const { proyecto, base, invalidos, externas, editor, siguienteId } = await proyectoDeLaRuta(owner, repo);
   return (
-    <Shell proyecto={proyecto} base={base} activa="tablero" aviso={<AvisoInvalidos rutas={invalidos} />}>
+    <Shell
+      proyecto={proyecto}
+      base={base}
+      activa="tablero"
+      aviso={<AvisoHub invalidos={invalidos} externas={externas} editor={editor} />}
+    >
       <Tablero
         proyecto={proyecto}
         base={base}

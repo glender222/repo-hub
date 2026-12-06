@@ -118,6 +118,72 @@ export class RamaHub {
     });
   }
 
+  /** Archivos (ruta → blob y modo) de un commit. */
+  private async arbol(commit: string) {
+    const { data } = await this.octokit.git.getTree({ ...this.repo, tree_sha: commit, recursive: "1" });
+    return new Map(data.tree.filter((e) => e.type === "blob").map((e) => [e.path, { sha: e.sha, mode: e.mode }]));
+  }
+
+  /**
+   * Deshace un commit con otro commit de hub-bot (nunca reescribe la historia).
+   * Trabaja con los blobs, así que todos sus archivos vuelven juntos. Si alguno
+   * cambió después, CONFLICT. Devuelve null si ya estaba deshecho.
+   */
+  async revertir(sha: string, mensaje: string): Promise<string | null> {
+    const { data: c } = await this.octokit.git.getCommit({ ...this.repo, commit_sha: sha });
+    const padre = c.parents[0]?.sha;
+    const despues = await this.arbol(sha);
+    const antes = padre ? await this.arbol(padre) : new Map<string, { sha: string; mode: string }>();
+    const tocados = [...new Set([...antes.keys(), ...despues.keys()])].filter(
+      (r) => antes.get(r)?.sha !== despues.get(r)?.sha,
+    );
+
+    for (let intento = 1; intento <= MAX_INTENTOS; intento++) {
+      const { data: ref } = await this.octokit.git.getRef({ ...this.repo, ref: `heads/${this.rama}` });
+      const cabeza = ref.object.sha;
+      const actual = await this.arbol(cabeza);
+      const pendientes = tocados.filter((r) => actual.get(r)?.sha !== antes.get(r)?.sha);
+      if (pendientes.length === 0) return null;
+      const cambiados = pendientes.filter((r) => actual.get(r)?.sha !== despues.get(r)?.sha);
+      if (cambiados.length > 0) {
+        throw new HubError(
+          "CONFLICT",
+          `${cambiados.join(", ")} cambió después de ese commit; revierte primero lo más nuevo o acepta la edición`,
+          { archivos: cambiados },
+        );
+      }
+      const { data: base } = await this.octokit.git.getCommit({ ...this.repo, commit_sha: cabeza });
+      const { data: tree } = await this.octokit.git.createTree({
+        ...this.repo,
+        base_tree: base.tree.sha,
+        tree: pendientes.map((path) => {
+          const a = antes.get(path);
+          return {
+            path,
+            mode: (a ?? despues.get(path)!).mode as "100644",
+            type: "blob" as const,
+            sha: a?.sha ?? null, // null borra el archivo que ese commit había agregado
+          };
+        }),
+      });
+      const { data: nuevo } = await this.octokit.git.createCommit({
+        ...this.repo,
+        message: mensaje,
+        tree: tree.sha,
+        parents: [cabeza],
+        author: HUB_BOT,
+        committer: HUB_BOT,
+      });
+      try {
+        await this.octokit.git.updateRef({ ...this.repo, ref: `heads/${this.rama}`, sha: nuevo.sha, force: false });
+        return nuevo.sha;
+      } catch (e) {
+        if (estado(e) !== 422) throw e; // 422: la rama avanzó entretanto, se rehace sobre la cabeza nueva
+      }
+    }
+    throw new HubError("CONFLICT", `La rama ${this.rama} cambió mientras se revertía; prueba de nuevo`);
+  }
+
   /**
    * Crea un archivo nuevo con un ID correlativo, en modo "solo si no existe":
    * si el número ya está tomado, reintenta con el siguiente.

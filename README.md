@@ -54,7 +54,10 @@ pnpm verify      # todo lo anterior, en orden
 
 - **Contratos:** `src/domain/schemas.ts`. De ahí salen los tipos, la validación de los `.md` y los parámetros de las tools del MCP. Un snapshot del JSON Schema de cada tool hace visible cualquier cambio de contrato en el PR.
 - **Rama hub:** `docs/hub/config.yml`, `docs/hub/items/<ID>.md` y `docs/hub/decisions/DEC-N.md`. Cada acción es un commit de un solo archivo, con autor `hub-bot` y el actor real en el trailer (`Actor: ana via ui`).
-- **Datos de la demo:** `src/demo/hub/` contiene el proyecto `pagos-app` (PAY-8 a PAY-14, DEC-2 y DEC-3).
+- **Datos de la demo:** `src/demo/hub/` contiene el proyecto `pagos-app` (PAY-8 a PAY-14, DEC-2 y DEC-3). `scripts/sembrar-demo.mts` siembra ese mismo plan, con ramas y PRs, en un repo real.
+- **Ediciones externas:** un commit en la rama hub que no es de `hub-bot` abre una alerta roja. El owner la acepta (si los archivos cumplen el esquema) o la revierte con otro commit.
+- **Onboarding con IA:** se genera con OpenAI (`OPENAI_API_KEY` y `OPENAI_MODEL`, opcionales) a partir del índice; el código no se envía. Si la respuesta menciona un ítem, una decisión, un módulo o una persona que no existe, se descarta.
+- **Planes:** el Gratis incluye 1 proyecto por owner, 5 miembros y 5 onboardings al mes (`src/domain/planes.ts`). El cobro del plan Team es simulado.
 
 ## Despliegue
 
@@ -68,3 +71,4 @@ Un push a `main` que pasa la CI construye la imagen en GitHub Actions, la public
 
 - Las escrituras en la rama hub usan el token OAuth del owner del proyecto (scope `repo`, que da acceso a todos sus repos privados). En producción sería una GitHub App instalada por repo.
 - El autor `hub-bot` de los commits se puede falsificar; las ediciones externas se detectan por autor.
+- Al aceptar una invitación se verifica que la cuenta pueda leer el repo en GitHub; en un repo público eso lo cumple cualquiera que tenga el link.

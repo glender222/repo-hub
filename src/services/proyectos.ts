@@ -6,13 +6,15 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { descifrar } from "@/adapters/crypto";
 import { getDb } from "@/adapters/db/client";
-import { membresias, proyectos } from "@/adapters/db/schema";
+import { membresias, miembros, proyectos } from "@/adapters/db/schema";
 import { asegurarAgentsMd, asegurarRamaHub, infoRepo } from "@/adapters/github/bootstrap";
 import { octokitCon } from "@/adapters/github/cliente";
 import { RamaHub } from "@/adapters/github/rama-hub";
 import { HubError } from "@/domain/errores";
+import { exigirCupo } from "@/domain/planes";
 import { Clave, Config } from "@/domain/schemas";
 import { getEnv } from "@/env";
+import { proyectosGratisDe } from "./planes";
 import { sincronizar } from "./sincronizacion";
 
 export const URL_MCP = "https://repo-hub.glendervargas.me/api/mcp";
@@ -66,6 +68,9 @@ export async function crearProyecto(p: {
     return { owner: existente.repoOwner, repo: existente.repoNombre, reutilizado: true };
   }
 
+  // Antes de tocar el repo (y otra vez al insertar, con la fila del owner bloqueada).
+  exigirCupo(p.plan, "proyectos", await proyectosGratisDe(p.miembro.id));
+
   const octokit = octokitDe(p.tokenCifrado);
   const info = await infoRepo(octokit, repo);
   if (!info.puedeEscribir) throw new HubError("NOT_ALLOWED", `No tienes permiso de escritura en ${p.repo}`);
@@ -77,6 +82,8 @@ export async function crearProyecto(p: {
   // Nombres canónicos de GitHub (respetan mayúsculas del dueño).
   const { data } = await octokit.repos.get(repo);
   const proyectoId = await db.transaction(async (tx) => {
+    await tx.select({ id: miembros.id }).from(miembros).where(eq(miembros.id, p.miembro.id)).for("update");
+    exigirCupo(p.plan, "proyectos", await proyectosGratisDe(p.miembro.id, tx));
     const [nuevo] = await tx
       .insert(proyectos)
       .values({

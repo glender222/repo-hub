@@ -13,6 +13,7 @@ export default function AjustesDemo() {
       <Ajustes
         proyecto={proyecto}
         plan="gratis"
+        uso={{ proyectos: 1, onboardings: 1 }}
         tokens={[{ id: 1, nombre: "cursor-clara", creado: "2 dic", ultimoUso: "hace 3 h" }]}
         productos={["Claude Code", "Cursor", "Codex", "Otro"]}
         urlMcp="https://repo-hub.glendervargas.me/api/mcp"

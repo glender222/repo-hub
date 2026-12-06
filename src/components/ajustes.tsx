@@ -1,10 +1,12 @@
 /** Ajustes del proyecto (pantalla de Stitch): plan, proyecto, equipo, mi agente (HU-13) y sincronización. */
 import type { ReactNode } from "react";
-import type { Proyecto } from "@/domain/vista";
+import { enElLimite, LIMITES_GRATIS, type Plan } from "@/domain/planes";
+import { plural, type Proyecto } from "@/domain/vista";
 import { FormConfig, MiAgente, type TokenVista } from "./editor/ajustes";
+import { CambiarPlan, Invitar } from "./editor/plan";
 import type { Editor } from "./editor/tipos";
 import { Icono } from "./icono";
-import { BOTON_SECUNDARIO, Mono } from "./ui";
+import { Mono } from "./ui";
 
 function Tarjeta({ titulo, extra, children }: { titulo: ReactNode; extra?: ReactNode; children: ReactNode }) {
   return (
@@ -34,13 +36,16 @@ export function Ajustes({
   proyecto,
   editor,
   plan,
+  uso,
   tokens,
   productos,
   urlMcp,
 }: {
   proyecto: Proyecto;
   editor?: Editor;
-  plan: "gratis" | "team";
+  plan: Plan;
+  /** Uso que no sale del proyecto: proyectos Gratis del owner y onboardings del mes. */
+  uso: { proyectos: number; onboardings: number };
   tokens: TokenVista[];
   productos: readonly string[];
   urlMcp: string;
@@ -61,19 +66,30 @@ export function Ajustes({
           <div className="flex flex-wrap items-center justify-between gap-md">
             <div className="flex flex-col gap-xs">
               <span className="font-headline text-headline-md">{plan === "team" ? "Plan Team" : "Plan Gratis"}</span>
-              <p className="text-label-sm text-text-muted tabular-nums">
-                {datos.miembros.length} de {plan === "team" ? "∞" : 5} miembros · los agentes no pagan asiento
+              <p className="text-label-sm text-text-muted">
+                {plan === "team" ? "Sin límites (cobro simulado)" : "Los agentes no pagan asiento"}
               </p>
             </div>
-            {plan === "gratis" && (
-              <div className="flex shrink-0 flex-col items-end gap-xs">
-                <span title="Sin cobros en el prototipo" className={`${BOTON_SECUNDARIO} cursor-default`}>
-                  Ver plan Team
-                </span>
-                <span className="text-label-sm text-text-muted tabular-nums">US$6 por dev activo al mes</span>
-              </div>
-            )}
+            <CambiarPlan editor={editor} plan={plan} />
           </div>
+          <dl className="grid grid-cols-3 gap-sm">
+            {(
+              [
+                ["proyectos", "Proyectos", uso.proyectos],
+                ["miembros", "Miembros", datos.miembros.length],
+                ["onboardings", "Onboardings este mes", uso.onboardings],
+              ] as const
+            ).map(([recurso, titulo, usados]) => (
+              <div key={recurso} className="flex flex-col gap-xs rounded-md border border-border bg-background p-sm">
+                <dt className="text-label-sm text-text-muted">{titulo}</dt>
+                <dd
+                  className={`text-body-md tabular-nums ${enElLimite(plan, recurso, usados) ? "text-warning" : "text-text"}`}
+                >
+                  {plan === "team" ? usados : `${usados} de ${LIMITES_GRATIS[recurso]}`}
+                </dd>
+              </div>
+            ))}
+          </dl>
         </Tarjeta>
 
         <Tarjeta titulo="Proyecto">
@@ -104,7 +120,11 @@ export function Ajustes({
 
         <Tarjeta
           titulo="Equipo"
-          extra={<span className="text-label-sm text-text-muted tabular-nums">{datos.miembros.length} miembros</span>}
+          extra={
+            <span className="text-label-sm text-text-muted tabular-nums">
+              {plural(datos.miembros.length, "miembro", "miembros")}
+            </span>
+          }
         >
           <ul className="flex flex-col gap-sm">
             {datos.miembros.map((m) => (
@@ -126,18 +146,7 @@ export function Ajustes({
               </li>
             ))}
           </ul>
-          <div className="flex flex-wrap items-center gap-md pt-xs">
-            <span
-              title="Las invitaciones llegan en el Sprint 3"
-              className={`${BOTON_SECUNDARIO} shrink-0 cursor-default opacity-60`}
-            >
-              <Icono nombre="link" className="text-[16px]" />
-              Copiar link de invitación
-            </span>
-            <p className="text-label-sm text-text-muted">
-              Las invitaciones llegan en el Sprint 3: el link vence en 7 días y verifica el acceso al repo en GitHub.
-            </p>
-          </div>
+          <Invitar editor={editor} lleno={enElLimite(plan, "miembros", datos.miembros.length)} />
         </Tarjeta>
 
         <Tarjeta titulo="Mi agente">

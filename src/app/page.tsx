@@ -8,7 +8,7 @@ import { ultimoProyecto } from "@/services/miembros";
  * - Sin sesión: pantalla de login.
  * - Con sesión y proyectos: tablero del último proyecto.
  * - Con sesión y sin proyectos: "Nuevo proyecto" con el estado vacío.
- * (El link de invitación lleva directo a "Aceptar invitación": Sprint 3.)
+ * (El link de invitación lleva directo a "Aceptar invitación": /invitacion/[token].)
  */
 export default async function Inicio({ searchParams }: PageProps<"/">) {
   const sesion = await auth();

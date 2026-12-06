@@ -7,13 +7,14 @@
 import "server-only";
 import { and, eq, notInArray, sql } from "drizzle-orm";
 import { getDb } from "@/adapters/db/client";
-import { actividad, decisionesIndice, itemsIndice, proyectos, ramas } from "@/adapters/db/schema";
+import { actividad, decisionesIndice, edicionesExternas, itemsIndice, proyectos, ramas } from "@/adapters/db/schema";
 import { enParalelo, leerRamas } from "@/adapters/github/repo";
 import type { RamaHub } from "@/adapters/github/rama-hub";
 import { ArchivoInvalido, leerConfig, leerDecision, leerItem, RUTAS } from "@/domain/markdown";
 import type { Config, Decision, Item } from "@/domain/schemas";
 import { itemDeRama } from "@/domain/vinculos";
 import type { Contexto } from "./contexto";
+import { revisarRamaHub } from "./externas";
 
 export type HubLeido = {
   config: Config;
@@ -93,18 +94,23 @@ export type ResultadoSync = {
   ramas: number;
   vinculadas: number;
   invalidos: string[];
+  /** Commits nuevos en la rama hub que no hizo hub-bot (HU-20). */
+  externas: number;
   ms: number;
 };
 
 export async function sincronizar(ctx: Contexto): Promise<ResultadoSync> {
   const inicio = Date.now();
+  const db = getDb();
+  const id = ctx.proyectoId;
+  const [previo] = await db.select({ hubSha: proyectos.hubSha }).from(proyectos).where(eq(proyectos.id, id));
+  // Antes de leer los archivos: un commit que llegue entretanto se revisa en la próxima sincronización.
+  const revision = await revisarRamaHub(ctx.hub, previo?.hubSha ?? null);
   const hub = await leerHub(ctx.hub, ctx.clave);
   const ramasRepo = await leerRamas(ctx.hub.octokit, ctx.hub.repo, {
     base: hub.config.rama_base,
     diasActividad: hub.config.dias_actividad,
   });
-  const db = getDb();
-  const id = ctx.proyectoId;
 
   await db.transaction(async (tx) => {
     // Índice de la rama hub: se reemplaza completo (lo que ya no está, se borra).
@@ -154,9 +160,20 @@ export async function sincronizar(ctx: Contexto): Promise<ResultadoSync> {
         })),
       );
     }
+    if (revision.externos.length) {
+      await tx
+        .insert(edicionesExternas)
+        .values(revision.externos.map((e) => ({ proyectoId: id, ...e })))
+        .onConflictDoNothing();
+    }
     await tx
       .update(proyectos)
-      .set({ ultimaSync: new Date(), config: hub.config, archivosInvalidos: hub.invalidos })
+      .set({
+        ultimaSync: new Date(),
+        config: hub.config,
+        archivosInvalidos: hub.invalidos,
+        hubSha: revision.cabeza ?? previo?.hubSha ?? null,
+      })
       .where(eq(proyectos.id, id));
   });
 
@@ -176,6 +193,7 @@ export async function sincronizar(ctx: Contexto): Promise<ResultadoSync> {
     ramas: ramasRepo.length,
     vinculadas,
     invalidos: hub.invalidos,
+    externas: revision.externos.length,
     ms: Date.now() - inicio,
   };
 }

@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { auth, signOut, tokenRepoCifrado } from "@/auth";
 import { Icono, LogoGithub } from "@/components/icono";
 import { ultimoProyecto } from "@/services/miembros";
+import { enElLimite } from "@/domain/planes";
+import { proyectosGratisDe } from "@/services/planes";
 import { reposDisponibles, type RepoDisponible } from "@/services/proyectos";
 import { pedirAccesoARepos } from "./acciones";
 import { FormularioNuevo } from "./formulario";
@@ -15,6 +17,8 @@ export default async function NuevoProyecto() {
   const sesion = await auth();
   if (!sesion?.user?.miembroId) redirect("/");
   const hayProyectos = Boolean(await ultimoProyecto(sesion.user.miembroId));
+
+  const sinCupo = enElLimite("gratis", "proyectos", await proyectosGratisDe(sesion.user.miembroId));
 
   const token = await tokenRepoCifrado();
   let repos: RepoDisponible[] | null = null;
@@ -64,7 +68,7 @@ export default async function NuevoProyecto() {
         </header>
 
         {repos ? (
-          <FormularioNuevo repos={repos} hayProyectos={hayProyectos} />
+          <FormularioNuevo repos={repos} hayProyectos={hayProyectos} sinCupo={sinCupo} />
         ) : (
           <section className="flex flex-col items-start gap-md rounded-lg border border-border bg-surface p-md">
             <h2 className="w-full border-b border-border pb-sm font-headline text-headline-md">Repositorio</h2>

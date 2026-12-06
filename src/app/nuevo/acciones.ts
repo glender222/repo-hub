@@ -24,7 +24,7 @@ export async function crear(_prev: EstadoForm, form: FormData): Promise<EstadoFo
       miembro: { id: sesion.user.miembroId, handle: sesion.user.handle },
       repo: String(form.get("repo") ?? ""),
       clave: String(form.get("clave") ?? ""),
-      plan: "gratis",
+      plan: form.get("plan") === "team" ? "team" : "gratis",
       tokenCifrado,
     });
     destino = `/p/${r.owner}/${r.repo}`;

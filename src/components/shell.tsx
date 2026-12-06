@@ -1,16 +1,16 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import type { Proyecto } from "@/domain/vista";
+import { plural, type Proyecto } from "@/domain/vista";
 import { Icono } from "./icono";
 
 type Seccion = "tablero" | "equipo" | "sin-vincular" | "onboarding" | "ajustes";
 
-const NAV: { id: Seccion; texto: string; icono: string; listo: boolean }[] = [
-  { id: "tablero", texto: "Tablero", icono: "view_kanban", listo: true },
-  { id: "equipo", texto: "Equipo", icono: "group", listo: true },
-  { id: "sin-vincular", texto: "Sin vincular", icono: "link_off", listo: true },
-  { id: "onboarding", texto: "Onboarding", icono: "terminal", listo: false },
-  { id: "ajustes", texto: "Ajustes", icono: "settings", listo: true },
+const NAV: { id: Seccion; texto: string; icono: string }[] = [
+  { id: "tablero", texto: "Tablero", icono: "view_kanban" },
+  { id: "equipo", texto: "Equipo", icono: "group" },
+  { id: "sin-vincular", texto: "Sin vincular", icono: "link_off" },
+  { id: "onboarding", texto: "Onboarding", icono: "terminal" },
+  { id: "ajustes", texto: "Ajustes", icono: "settings" },
 ];
 
 /** Barra lateral + contenido. `base` es la ruta del proyecto ("/demo" o "/p/owner/repo"). */
@@ -68,7 +68,7 @@ export function Shell({
                   ? "border border-border bg-surface-raised text-text"
                   : "text-text-muted transition-colors hover:bg-surface-raised hover:text-text"
               }`;
-              return n.listo ? (
+              return (
                 <Link
                   key={n.id}
                   href={n.id === "tablero" ? base : `${base}/${n.id}`}
@@ -77,10 +77,6 @@ export function Shell({
                 >
                   {contenido}
                 </Link>
-              ) : (
-                <span key={n.id} title="Llega en el Sprint 3" aria-disabled className={`${clase} cursor-default`}>
-                  {contenido}
-                </span>
               );
             })}
           </nav>
@@ -89,7 +85,9 @@ export function Shell({
         <div className="flex flex-col gap-sm border-t border-border pt-md">
           <div className="flex items-center justify-between px-xs">
             <span className="text-label-sm text-text-muted">Equipo remoto</span>
-            <span className="font-mono text-mono-sm text-text-muted tabular-nums">{datos.miembros.length} devs</span>
+            <span className="font-mono text-mono-sm text-text-muted tabular-nums">
+              {plural(datos.miembros.length, "dev", "devs")}
+            </span>
           </div>
           {agentes > 0 && (
             <div className="flex items-center gap-xs px-xs">
