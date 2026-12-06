@@ -13,7 +13,7 @@ const decodificar = (s: string) => s.replace(/&(#?\w+);/g, (todo, e: string) => 
 export function leerHtml(html: string): Nodo {
   const raiz: Nodo = { etiqueta: "#raiz", atributos: {}, hijos: [], padre: null };
   let actual = raiz;
-  const limpio = html.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, "").replace(/<!--[\s\S]*?-->/g, "");
+  const limpio = html.replace(/<(script|style)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->|<!doctype[^>]*>/gi, "");
   for (const [, cierre, etiqueta, atributos, texto] of limpio.matchAll(/<(\/?)([a-zA-Z][\w-]*)([^>]*)>|([^<]+)/g)) {
     if (texto) {
       actual.hijos.push(decodificar(texto));

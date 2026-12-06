@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { EstadoTarea } from "@/domain/estados";
 import { RUTAS } from "@/domain/markdown";
 import {
   detalleItem,
@@ -22,7 +23,19 @@ import { ModalItem } from "./editor/modal-item";
 import type { Editor } from "./editor/tipos";
 import { Icono } from "./icono";
 import { AvisosDeCruce } from "./tablero";
-import { Avatar, BadgeAgente, BadgeEstado, BOTON_PRIMARIO, BOTON_SECUNDARIO, ChipTipo, Mono, Seccion } from "./ui";
+import {
+  Avatar,
+  BadgeAgente,
+  BadgeEstado,
+  BOTON_PRIMARIO,
+  BOTON_SECUNDARIO,
+  ChipPr,
+  ChipRama,
+  ChipTipo,
+  LinkGithub,
+  Mono,
+  Seccion,
+} from "./ui";
 
 export function Detalle({
   proyecto,
@@ -38,6 +51,7 @@ export function Detalle({
 }) {
   const d = detalleItem(proyecto, id)!;
   const { item } = d;
+  const gh = proyecto.enlaces;
   const owner = proyecto.miembro(item.owner);
   const ahora = proyecto.datos.ahora;
   const hechas = d.tareas.filter((t) => t.estado === "hecha").length;
@@ -71,7 +85,11 @@ export function Detalle({
             <div className="flex items-center gap-xs text-text-muted">
               <Icono nombre="lock" className="text-[14px]" />
               <p className="text-label-sm">
-                Gestionado por Repo Hub · rama <Mono>hub</Mono> · <Mono>{RUTAS.item(item.id)}</Mono>
+                Gestionado por Repo Hub · rama <Mono>hub</Mono> ·{" "}
+                <LinkGithub href={gh.item(item.id)} className="font-mono text-mono-sm text-text">
+                  {RUTAS.item(item.id)}
+                </LinkGithub>{" "}
+                · <LinkGithub href={gh.historialItem(item.id)}>Historial</LinkGithub>
               </p>
             </div>
           </div>
@@ -134,7 +152,11 @@ export function Detalle({
           <Seccion
             id="ramas"
             titulo="Ramas y PRs"
-            extra={<span className="text-label-sm text-text-muted tabular-nums">{d.ramas.length} vinculadas</span>}
+            extra={
+              <span className="text-label-sm text-text-muted tabular-nums">
+                {plural(d.ramas.length, "vinculada", "vinculadas")}
+              </span>
+            }
           >
             <div className="flex flex-col gap-sm">
               {d.ramas.length === 0 && (
@@ -147,10 +169,7 @@ export function Detalle({
                     key={r.nombre}
                     className="flex flex-wrap items-center justify-between gap-md rounded-md border border-border bg-surface-raised px-md py-sm"
                   >
-                    <div className="flex min-w-0 items-center gap-sm">
-                      <Icono nombre="fork_right" className="shrink-0 text-[16px] text-text-muted" />
-                      <Mono className="text-text">{r.nombre}</Mono>
-                    </div>
+                    <ChipRama nombre={r.nombre} href={gh.rama(r)} />
                     <div className="flex shrink-0 items-center gap-md">
                       <div className="flex items-center gap-xs">
                         <Avatar miembro={autor} fondo="bg-surface" />
@@ -160,18 +179,7 @@ export function Detalle({
                         {plural(r.archivos.length, "archivo", "archivos")}
                       </span>
                       {r.pr ? (
-                        <span
-                          className={`inline-flex items-center gap-xs rounded-full px-sm py-xs text-label-sm tabular-nums ${
-                            r.pr.estado === "abierto"
-                              ? "bg-info text-background"
-                              : r.pr.estado === "mergeado"
-                                ? "bg-success text-background"
-                                : "border border-border bg-surface text-text-muted"
-                          }`}
-                        >
-                          <Icono nombre="merge" className="text-[14px]" />
-                          PR #{r.pr.numero} {r.pr.estado}
-                        </span>
+                        <ChipPr pr={r.pr} href={gh.pr(r.pr.numero)} />
                       ) : (
                         <span className="inline-flex items-center gap-xs rounded-full border border-border bg-surface px-sm py-xs text-label-sm text-text-muted">
                           sin PR
@@ -203,7 +211,12 @@ export function Detalle({
                     <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-md">
                       <div className="flex min-w-0 flex-col gap-xs">
                         <div className="flex items-center gap-sm">
-                          <Mono className="shrink-0 text-text-muted">{dec.id}</Mono>
+                          <LinkGithub
+                            href={gh.decision(dec.id)}
+                            className="shrink-0 font-mono text-mono-sm text-text-muted"
+                          >
+                            {dec.id}
+                          </LinkGithub>
                           <span className="text-body-md">{dec.titulo}</span>
                         </div>
                         <div className="flex flex-wrap items-center gap-sm">
@@ -257,7 +270,15 @@ export function Detalle({
                       {e.via === "mcp" && <BadgeAgente texto="via mcp" chico />}
                     </div>
                     <div className="flex shrink-0 items-center gap-sm">
-                      {e.sha && <Mono className="text-text-muted">{e.sha}</Mono>}
+                      {e.sha &&
+                        // Los commits de la demo son de ejemplo: no existen en el repo.
+                        (editor ? (
+                          <LinkGithub href={gh.commit(e.sha)} className="font-mono text-mono-sm text-text-muted">
+                            {e.sha}
+                          </LinkGithub>
+                        ) : (
+                          <Mono className="text-text-muted">{e.sha}</Mono>
+                        ))}
                       <span className="text-label-sm text-text-muted tabular-nums">{haceCuanto(e.creada, ahora)}</span>
                     </div>
                   </div>
@@ -331,6 +352,20 @@ export function Detalle({
   );
 }
 
+const ESTADO_TAREA: Record<EstadoTarea, { texto: string; icono: string; badge: string }> = {
+  libre: { texto: "Libre", icono: "lock_open", badge: "border border-dashed border-text-muted text-text-muted" },
+  tomada: { texto: "Tomada", icono: "sync", badge: "bg-info text-background" },
+  bloqueada: { texto: "Bloqueada", icono: "lock", badge: "bg-warning text-background" },
+  hecha: { texto: "Hecha", icono: "check_circle", badge: "bg-success text-background" },
+};
+
+const FONDO_TAREA: Record<EstadoTarea, string> = {
+  libre: "border-dashed border-text-muted bg-surface",
+  tomada: "border-border bg-surface-raised",
+  bloqueada: "border-border bg-background",
+  hecha: "border-border bg-surface-raised",
+};
+
 function FilaTarea({
   tarea: t,
   proyecto,
@@ -344,93 +379,119 @@ function FilaTarea({
 }) {
   const asignado = t.asignado ? proyecto.miembro(t.asignado) : null;
   const bloqueada = t.estado === "bloqueada";
+  const estado = ESTADO_TAREA[t.estado];
   return (
-    <div
-      className={`flex items-center justify-between gap-md rounded-md border border-border px-md py-sm ${
-        bloqueada ? "bg-background" : "bg-surface-raised"
-      }`}
-    >
-      <div className="flex min-w-0 items-center gap-sm">
-        {editor ? (
-          <CheckTarea editor={editor} itemId={itemId} taskId={t.id} hecha={t.hecha} bloqueada={bloqueada} />
-        ) : (
-          <span
-            role="checkbox"
-            aria-checked={t.hecha}
-            aria-disabled
-            aria-label={
-              bloqueada ? `${t.id} bloqueada por ${t.depende_de}` : `${t.id} ${t.hecha ? "hecha" : "pendiente"}`
-            }
-            className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-              t.hecha ? "border-success bg-success text-background" : bloqueada ? "border-border" : "border-text-muted"
-            }`}
-          >
-            {t.hecha && <Icono nombre="check" className="text-[12px]" />}
-          </span>
-        )}
-        <Mono className="shrink-0 text-text-muted">{t.id}</Mono>
-        {t.estado === "tomada" && (
-          <span className="inline-flex shrink-0 items-center gap-xs rounded-full bg-info px-sm py-xs text-label-sm text-background">
-            <Icono nombre="sync" className="text-[14px]" />
-            Tomada
-          </span>
-        )}
-        {bloqueada && (
-          <span className="inline-flex shrink-0 items-center gap-xs rounded-full bg-warning px-sm py-xs text-label-sm text-background">
-            <Icono nombre="lock" className="text-[14px]" />
-            Bloqueada
-          </span>
-        )}
-        {t.estado === "hecha" && (
-          <span className="inline-flex shrink-0 items-center gap-xs rounded-full bg-success px-sm py-xs text-label-sm text-background">
-            <Icono nombre="check_circle" className="text-[14px]" />
-            Hecha
-          </span>
-        )}
-        <span className={`truncate text-body-md ${t.hecha ? "text-text-muted line-through" : ""}`}>{t.titulo}</span>
-        {bloqueada && (
-          <span className="shrink-0 text-label-sm text-text-muted">
-            · depende de <Mono>{t.depende_de}</Mono>
-          </span>
-        )}
-      </div>
-
-      {asignado ? (
-        <div className="flex shrink-0 items-center gap-xs">
-          <Avatar miembro={asignado} fondo="bg-surface" />
-          {t.via === "mcp" ? (
-            <>
-              <BadgeAgente />
-              <span className="text-label-sm text-text-muted">via MCP</span>
-            </>
+    <div className={`flex flex-col gap-sm rounded-md border px-md py-sm ${FONDO_TAREA[t.estado]}`}>
+      <div className="flex items-center justify-between gap-md">
+        <div className="flex min-w-0 items-center gap-sm">
+          {editor ? (
+            <CheckTarea editor={editor} itemId={itemId} taskId={t.id} hecha={t.hecha} bloqueada={bloqueada} />
           ) : (
-            <span className="text-label-sm text-text-muted">{asignado.nombre}</span>
+            <span
+              role="checkbox"
+              aria-checked={t.hecha}
+              aria-disabled
+              aria-label={
+                bloqueada ? `${t.id} bloqueada por ${t.depende_de}` : `${t.id} ${t.hecha ? "hecha" : "pendiente"}`
+              }
+              className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                t.hecha
+                  ? "border-success bg-success text-background"
+                  : bloqueada
+                    ? "border-border"
+                    : "border-text-muted"
+              }`}
+            >
+              {t.hecha && <Icono nombre="check" className="text-[12px]" />}
+            </span>
           )}
-          {editor && !t.hecha && (t.asignado === editor.yo || editor.esOwner) && (
-            <BotonTarea editor={editor} itemId={itemId} taskId={t.id} op="liberar" />
+          <LinkGithub
+            href={t.url}
+            titulo={`${t.id} en el archivo de ${itemId}`}
+            className="shrink-0 font-mono text-mono-sm text-text-muted"
+          >
+            {t.id}
+          </LinkGithub>
+          <span
+            className={`inline-flex shrink-0 items-center gap-xs rounded-full px-sm py-xs text-label-sm ${estado.badge}`}
+          >
+            <Icono nombre={estado.icono} className="text-[14px]" />
+            {estado.texto}
+          </span>
+          <span className={`truncate text-body-md ${t.hecha ? "text-text-muted line-through" : ""}`}>{t.titulo}</span>
+          {bloqueada && (
+            <span className="shrink-0 text-label-sm text-text-muted">
+              · depende de <Mono>{t.depende_de}</Mono>
+            </span>
           )}
         </div>
-      ) : editor && !t.hecha ? (
-        <BotonTarea
-          editor={editor}
-          itemId={itemId}
-          taskId={t.id}
-          op="tomar"
-          bloqueadaPor={bloqueada ? t.depende_de : null}
-        />
+
+        {asignado ? (
+          <div className="flex shrink-0 items-center gap-xs">
+            <Avatar miembro={asignado} fondo="bg-surface" />
+            {t.via === "mcp" ? (
+              <>
+                <BadgeAgente />
+                <span className="text-label-sm text-text-muted">via MCP</span>
+              </>
+            ) : (
+              <span className="text-label-sm text-text-muted">{asignado.nombre}</span>
+            )}
+            {editor && !t.hecha && (t.asignado === editor.yo || editor.esOwner) && (
+              <BotonTarea editor={editor} itemId={itemId} taskId={t.id} op="liberar" />
+            )}
+          </div>
+        ) : editor && !t.hecha ? (
+          <BotonTarea
+            editor={editor}
+            itemId={itemId}
+            taskId={t.id}
+            op="tomar"
+            bloqueadaPor={bloqueada ? t.depende_de : null}
+          />
+        ) : (
+          !t.hecha && (
+            <button
+              type="button"
+              disabled
+              title={bloqueada ? `Bloqueada por ${t.depende_de}` : "Demo de solo lectura"}
+              className={`inline-flex shrink-0 items-center justify-center rounded-md px-md py-xs text-label-sm ${
+                bloqueada
+                  ? "cursor-not-allowed bg-transparent text-text-muted"
+                  : "border border-border bg-surface text-text"
+              }`}
+            >
+              Tomar
+            </button>
+          )
+        )}
+      </div>
+      <RamaDeTarea tarea={t} proyecto={proyecto} />
+    </div>
+  );
+}
+
+/** El PR o la rama de la tarea; si todavía no tiene, el nombre que la vincula sola. */
+function RamaDeTarea({ tarea: t, proyecto }: { tarea: TareaVista; proyecto: Proyecto }) {
+  const gh = proyecto.enlaces;
+  if (!t.rama && t.hecha) return null;
+  return (
+    <div className="flex min-w-0 items-center gap-sm pl-lg text-label-sm text-text-muted">
+      {t.rama ? (
+        t.rama.pr ? (
+          <ChipPr pr={t.rama.pr} href={gh.pr(t.rama.pr.numero)} />
+        ) : (
+          <ChipRama nombre={t.rama.nombre} href={gh.rama(t.rama)} />
+        )
       ) : (
-        <button
-          type="button"
-          disabled
-          title={bloqueada ? `Bloqueada por ${t.depende_de}` : "Demo de solo lectura"}
-          className={`inline-flex shrink-0 items-center justify-center rounded-md px-md py-xs text-label-sm ${
-            bloqueada
-              ? "cursor-not-allowed bg-transparent text-text-muted"
-              : "border border-border bg-surface text-text"
-          }`}
-        >
-          Tomar
-        </button>
+        <>
+          <span className="shrink-0">Rama sugerida</span>
+          <span className="inline-flex min-w-0 items-center gap-xs rounded-sm border border-border px-sm font-mono text-mono-sm">
+            <Icono nombre="fork_right" className="shrink-0 text-[14px]" />
+            <span className="truncate">{t.ramaSugerida}</span>
+            <BotonCopiar texto={t.ramaSugerida} etiqueta={`Copiar el nombre de rama de ${t.id}`} />
+          </span>
+        </>
       )}
     </div>
   );

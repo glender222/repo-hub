@@ -4,7 +4,7 @@ import { Shell } from "@/components/shell";
 import { fechaCorta, haceCuanto, nombreAgente } from "@/domain/vista";
 import { hoy } from "@/services/decisiones";
 import { onboardingsDelMes, proyectosGratisDe } from "@/services/planes";
-import { URL_MCP } from "@/services/proyectos";
+import { URL_MCP } from "@/domain/agents-md";
 import { misTokens, PRODUCTOS_AGENTE } from "@/services/tokens";
 import { AvisoHub } from "../aviso-hub";
 import { proyectoDeLaRuta } from "../cargar";

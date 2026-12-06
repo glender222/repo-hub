@@ -3,8 +3,10 @@ import { Octokit } from "@octokit/rest";
 import { beforeEach, describe, expect, it } from "vitest";
 import { asegurarAgentsMd, asegurarRamaHub, infoRepo } from "@/adapters/github/bootstrap";
 import { bloqueAgentes, conBloque, FIN, INICIO } from "@/domain/agents-md";
+import { proyectoDemo } from "@/demo/cargar";
 import { leerConfig } from "@/domain/markdown";
-import { Config } from "@/domain/schemas";
+import { Config, toolInputs } from "@/domain/schemas";
+import { getItemSalida } from "@/domain/vista";
 import { githubFalso } from "./github-falso";
 import { server } from "./setup";
 
@@ -29,6 +31,13 @@ describe("bloque de AGENTS.md", () => {
     expect(bloque.endsWith(FIN)).toBe(true);
     expect(bloque).toContain("**PAY**");
     expect(bloque).toContain(MCP);
+  });
+
+  it("solo nombra tools y campos que existen, y pide usar la rama sugerida", () => {
+    const nombrados = [...bloque.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!);
+    const tarea = getItemSalida(proyectoDemo(), "PAY-12")!.tareas[0]!;
+    expect(nombrados.filter((n) => !(n in toolInputs) && !(n in tarea))).toEqual([]);
+    expect(nombrados).toEqual(expect.arrayContaining(["get_item", "claim_task", "rama_sugerida", "update_task"]));
   });
 
   it("sin archivo, el archivo es el bloque", () => {

@@ -4,10 +4,12 @@
  * datos de la demo o del índice real (rama hub + ramas de GitHub).
  */
 import { agruparPorRama, calcularCruces } from "./cruces";
+import { enlacesGithub, type EnlacesGithub } from "./enlaces";
 import { coincideGlob } from "./modulos";
 import { estadoTarea, participantes, resumenTareas, type EstadoTarea, type ResumenTareas } from "./estados";
+import { lineasDeTareas } from "./markdown";
 import { claveDeAlerta, type Config, type Cruce, type Decision, type EstadoItem, type Item, type Via } from "./schemas";
-import { itemDeRama } from "./vinculos";
+import { itemDeRama, ramaDeTarea, ramaSugerida, slug } from "./vinculos";
 
 export type Miembro = {
   handle: string;
@@ -58,7 +60,16 @@ export type DatosProyecto = {
 
 export type RamaVinculada = Rama & { item: string | null };
 
-export type TareaVista = Item["tareas"][number] & { estado: EstadoTarea; via: Via | null };
+export type TareaVista = Item["tareas"][number] & {
+  estado: EstadoTarea;
+  via: Via | null;
+  /** Sus líneas en el .md del ítem, en GitHub. */
+  url: string;
+  /** Su rama, si alguna lleva el ID de la tarea. */
+  rama: RamaVinculada | null;
+  /** Nombre de rama que Repo Hub reconoce como de esta tarea. */
+  ramaSugerida: string;
+};
 
 export type ItemResumen = {
   id: string;
@@ -83,6 +94,8 @@ export type Proyecto = {
   cruces: Cruce[];
   avisos: AvisoCruce[];
   miembro: (handle: string) => Miembro;
+  /** URLs de GitHub del repo del proyecto. */
+  enlaces: EnlacesGithub;
 };
 
 const DIA = 24 * 60 * 60 * 1000;
@@ -125,7 +138,15 @@ export function construirProyecto(datos: DatosProyecto): Proyecto {
     autor: ramas.find((r) => r.nombre === a.rama)?.autor ?? null,
   }));
 
-  return { datos, ramas, sinVincular: ramas.filter((r) => r.item === null), cruces, avisos, miembro };
+  return {
+    datos,
+    ramas,
+    sinVincular: ramas.filter((r) => r.item === null),
+    cruces,
+    avisos,
+    miembro,
+    enlaces: enlacesGithub(datos.repo),
+  };
 }
 
 /** Vía de la última acción sobre una tarea (para marcar en violeta lo hecho por agentes). */
@@ -137,7 +158,15 @@ function viaDeTarea(p: Proyecto, itemId: string, tareaId: string): Via | null {
 }
 
 export function tareasVista(p: Proyecto, item: Item): TareaVista[] {
-  return item.tareas.map((t) => ({ ...t, estado: estadoTarea(t, item.tareas), via: viaDeTarea(p, item.id, t.id) }));
+  const lineas = lineasDeTareas(item);
+  return item.tareas.map((t) => ({
+    ...t,
+    estado: estadoTarea(t, item.tareas),
+    via: viaDeTarea(p, item.id, t.id),
+    url: p.enlaces.tarea(item.id, lineas.get(t.id)),
+    rama: ramaDeTarea(item.id, t.id, p.ramas),
+    ramaSugerida: ramaSugerida(item, t),
+  }));
 }
 
 export function resumirItem(p: Proyecto, item: Item): ItemResumen {
@@ -149,7 +178,7 @@ export function resumirItem(p: Proyecto, item: Item): ItemResumen {
     owner: item.owner,
     resumen: resumenTareas(item),
     participantes: participantes(item),
-    conAgente: tareasVista(p, item).some((t) => t.via === "mcp"),
+    conAgente: item.tareas.some((t) => viaDeTarea(p, item.id, t.id) === "mcp"),
     ramas: p.ramas.filter((r) => r.item === item.id).length,
     conCruce: p.cruces.some((c) => c.item_afectado === item.id),
   };
@@ -220,24 +249,37 @@ export function detalleItem(p: Proyecto, id: string) {
 export function getItemSalida(p: Proyecto, id: string) {
   const d = detalleItem(p, id);
   if (!d) return null;
+  const gh = p.enlaces;
   return {
     ...d.item,
-    // El agente ve el estado calculado (libre, tomada, bloqueada, hecha) además de lo guardado.
-    tareas: d.tareas.map(({ id, titulo, asignado, hecha, depende_de, estado }) => ({
-      id,
-      titulo,
-      asignado,
-      hecha,
-      depende_de,
-      estado,
+    url: gh.item(d.item.id),
+    // El agente ve el estado calculado (libre, tomada, bloqueada, hecha) además de lo guardado,
+    // y con rama_sugerida la rama que cree queda vinculada sola a la tarea.
+    tareas: d.tareas.map((t) => ({
+      id: t.id,
+      titulo: t.titulo,
+      asignado: t.asignado,
+      hecha: t.hecha,
+      depende_de: t.depende_de,
+      estado: t.estado,
+      url: t.url,
+      rama: t.rama?.nombre ?? null,
+      rama_sugerida: t.ramaSugerida,
     })),
     ramas: d.ramas.map((r) => ({
       nombre: r.nombre,
       autor: r.autor,
       archivos: r.archivos.length,
-      pr: r.pr ? { numero: r.pr.numero, estado: r.pr.estado } : null,
+      url: gh.rama(r),
+      pr: r.pr ? { numero: r.pr.numero, estado: r.pr.estado, url: gh.pr(r.pr.numero) } : null,
     })),
-    decisiones: d.decisiones.map(({ id, titulo, autor, fecha }) => ({ id, titulo, autor, fecha })),
+    decisiones: d.decisiones.map(({ id, titulo, autor, fecha }) => ({
+      id,
+      titulo,
+      autor,
+      fecha,
+      url: gh.decision(id),
+    })),
     alertas: d.alertas,
   };
 }
@@ -276,13 +318,7 @@ const ITEM_ACTIVO = ["propuesta", "en_curso", "en_review"];
 
 /** Nombre del agente que se muestra: producto + handle ("claude-code-beto"). */
 export function nombreAgente(producto: string, handle: string): string {
-  const slug = producto
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-  return `${slug || "agente"}-${handle}`;
+  return `${slug(producto) || "agente"}-${handle}`;
 }
 
 /**
@@ -300,7 +336,7 @@ export function vistaEquipo(p: Proyecto) {
     const tareas = activos.flatMap((item) =>
       tareasVista(p, item)
         .filter((t) => t.asignado === m.handle && t.estado !== "hecha")
-        .map((t) => ({ itemId: item.id, id: t.id, titulo: t.titulo, via: t.via })),
+        .map((t) => ({ itemId: item.id, id: t.id, titulo: t.titulo, via: t.via, url: t.url })),
     );
     const ramas = abiertas.filter((r) => r.autor === m.handle && r.item !== null);
     const sinItem = p.sinVincular
@@ -317,7 +353,11 @@ export function vistaEquipo(p: Proyecto) {
     .map((item) => {
       const vista = tareasVista(p, item);
       const ls = vista.filter((t) => t.estado === "libre");
-      return { item, libres: ls.map((t) => ({ id: t.id, titulo: t.titulo })), conCruce: conCruce.has(item.id) };
+      return {
+        item,
+        libres: ls.map((t) => ({ id: t.id, titulo: t.titulo, url: t.url })),
+        conCruce: conCruce.has(item.id),
+      };
     })
     .filter((g) => g.libres.length > 0);
 
@@ -330,6 +370,7 @@ export function vistaEquipo(p: Proyecto) {
           itemId: item.id,
           id: t.id,
           titulo: t.titulo,
+          url: t.url,
           espera: dep ? { id: dep.id, asignado: dep.asignado } : null,
         };
       }),

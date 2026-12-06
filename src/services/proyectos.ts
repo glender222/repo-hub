@@ -10,6 +10,7 @@ import { membresias, miembros, proyectos } from "@/adapters/db/schema";
 import { asegurarAgentsMd, asegurarRamaHub, infoRepo } from "@/adapters/github/bootstrap";
 import { octokitCon } from "@/adapters/github/cliente";
 import { RamaHub } from "@/adapters/github/rama-hub";
+import { URL_MCP } from "@/domain/agents-md";
 import { HubError } from "@/domain/errores";
 import { exigirCupo } from "@/domain/planes";
 import { Clave, Config } from "@/domain/schemas";
@@ -17,7 +18,6 @@ import { getEnv } from "@/env";
 import { proyectosGratisDe } from "./planes";
 import { sincronizar } from "./sincronizacion";
 
-export const URL_MCP = "https://repo-hub.glendervargas.me/api/mcp";
 const REPO = /^([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100})$/;
 
 export type RepoDisponible = { completo: string; privado: boolean; actualizado: string | null };

@@ -1,0 +1,32 @@
+/** URLs de GitHub de lo que muestra la app. Las usan las pantallas y get_item. */
+import { RUTAS, type Lineas } from "./markdown";
+import type { Rama } from "./vista";
+
+/** Escapa cada tramo y conserva las barras. */
+const segmentos = (ruta: string) => ruta.split("/").map(encodeURIComponent).join("/");
+
+export function enlacesGithub(r: { owner: string; nombre: string }) {
+  const repo = `https://github.com/${segmentos(`${r.owner}/${r.nombre}`)}`;
+  const pr = (numero: number) => `${repo}/pull/${numero}`;
+  const arbol = (rama: string, carpeta?: string) => `${repo}/tree/${segmentos(carpeta ? `${rama}/${carpeta}` : rama)}`;
+  /** Archivo de la rama hub, en texto plano: GitHub mostraría el frontmatter como una tabla. */
+  const archivo = (ruta: string) => `${repo}/blob/hub/${segmentos(ruta)}?plain=1`;
+  return {
+    repo,
+    pr,
+    arbol,
+    archivo,
+    commit: (sha: string) => `${repo}/commit/${encodeURIComponent(sha)}`,
+    /** La rama o, si ya se borró (PR cerrado y sin sha), su PR. */
+    rama: (x: Pick<Rama, "nombre" | "sha" | "pr">) =>
+      x.pr && x.pr.estado !== "abierto" && !x.sha ? pr(x.pr.numero) : arbol(x.nombre),
+    item: (id: string) => archivo(RUTAS.item(id)),
+    historialItem: (id: string) => `${repo}/commits/hub/${segmentos(RUTAS.item(id))}`,
+    /** Las líneas de la tarea dentro del .md de su ítem. */
+    tarea: (itemId: string, lineas?: Lineas) =>
+      archivo(RUTAS.item(itemId)) + (lineas ? `#L${lineas.desde}-L${lineas.hasta}` : ""),
+    decision: (id: string) => archivo(RUTAS.decision(id)),
+  };
+}
+
+export type EnlacesGithub = ReturnType<typeof enlacesGithub>;

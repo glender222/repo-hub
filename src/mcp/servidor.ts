@@ -24,9 +24,9 @@ const fallo = (id: Mensaje["id"], code: number, message: string, data?: unknown)
 });
 
 const INSTRUCCIONES = `Repo Hub coordina el trabajo del equipo en este repo (rama hub).
-Antes de codificar: list_items para ver qué hay, claim_task para tomar tu tarea y check_overlap con las rutas que vas a tocar.
-Si check_overlap devuelve cruces, avisa a tu humano antes de seguir. Registra con record_decision las decisiones técnicas importantes.
-Nombra tus ramas con el ID del ítem (feat/PAY-12-algo) para que queden vinculadas.`;
+Antes de codificar: list_items para ver qué hay, get_item para leer tu ítem, claim_task para tomar tu tarea y check_overlap con las rutas que vas a tocar.
+Crea la rama con el nombre que get_item da en rama_sugerida (feat/PAY-12-T3-webhook): así queda vinculada sola a la tarea.
+Si check_overlap devuelve cruces, avisa a tu humano antes de seguir. Registra con record_decision las decisiones técnicas importantes y marca la tarea como hecha con update_task al terminar.`;
 
 /** Atiende un mensaje JSON-RPC; las notificaciones no tienen respuesta (null). */
 export async function atender(m: Mensaje, ctx: () => Promise<Contexto>): Promise<Respuesta | null> {

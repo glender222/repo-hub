@@ -1,12 +1,12 @@
 /** Ajustes del proyecto (pantalla de Stitch): plan, proyecto, equipo, mi agente (HU-13) y sincronización. */
 import type { ReactNode } from "react";
+import { RUTAS } from "@/domain/markdown";
 import { enElLimite, LIMITES_GRATIS, type Plan } from "@/domain/planes";
 import { plural, type Proyecto } from "@/domain/vista";
 import { FormConfig, MiAgente, type TokenVista } from "./editor/ajustes";
 import { CambiarPlan, Invitar } from "./editor/plan";
 import type { Editor } from "./editor/tipos";
-import { Icono } from "./icono";
-import { Mono } from "./ui";
+import { LinkGithub, Mono } from "./ui";
 
 function Tarjeta({ titulo, extra, children }: { titulo: ReactNode; extra?: ReactNode; children: ReactNode }) {
   return (
@@ -50,7 +50,7 @@ export function Ajustes({
   productos: readonly string[];
   urlMcp: string;
 }) {
-  const { datos } = proyecto;
+  const { datos, enlaces: gh } = proyecto;
   const yo = editor?.yo;
   return (
     <>
@@ -95,25 +95,23 @@ export function Ajustes({
         <Tarjeta titulo="Proyecto">
           <dl className="flex flex-col gap-sm">
             <Fila titulo="Repositorio">
-              <a
-                href={`https://github.com/${datos.repo.owner}/${datos.repo.nombre}`}
-                className="font-mono text-mono-sm text-text hover:underline"
-              >
+              <LinkGithub href={gh.repo} className="font-mono text-mono-sm">
                 {datos.repo.owner}/{datos.repo.nombre}
-              </a>
+              </LinkGithub>
             </Fila>
             <Fila titulo="Rama de la plataforma">
-              <span className={CHIP}>
-                <Icono nombre="lock" className="text-[14px] text-text-muted" />
+              <LinkGithub href={gh.arbol("hub")} icono="lock" className={CHIP}>
                 hub
-              </span>
+              </LinkGithub>
               <span className="text-label-sm text-text-muted">solo escribe Repo Hub</span>
             </Fila>
             <Fila titulo="Clave de IDs">
               <span className={CHIP}>{datos.config.clave}</span>
             </Fila>
             <Fila titulo="Rama base" ultima>
-              <span className={CHIP}>{datos.config.rama_base}</span>
+              <LinkGithub href={gh.arbol(datos.config.rama_base)} icono="fork_right" className={CHIP}>
+                {datos.config.rama_base}
+              </LinkGithub>
             </Fila>
           </dl>
         </Tarjeta>
@@ -158,6 +156,11 @@ export function Ajustes({
             <>
               Sincronización (<span className="font-mono">config.yml</span>)
             </>
+          }
+          extra={
+            <LinkGithub href={gh.archivo(RUTAS.config)} className="text-label-sm text-text-muted">
+              Ver archivo
+            </LinkGithub>
           }
         >
           <FormConfig

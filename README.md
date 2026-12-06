@@ -55,7 +55,9 @@ pnpm verify          # todo lo anterior, en orden
 
 - **Contratos:** `src/domain/schemas.ts`. De ahí salen los tipos, la validación de los `.md` y los parámetros de las tools del MCP. Un snapshot del JSON Schema de cada tool hace visible cualquier cambio de contrato en el PR.
 - **Rama hub:** `docs/hub/config.yml`, `docs/hub/items/<ID>.md` y `docs/hub/decisions/DEC-N.md`. Cada acción es un commit de un solo archivo, con autor `hub-bot` y el actor real en el trailer (`Actor: ana via ui`).
-- **Datos de la demo:** `src/demo/hub/` contiene el proyecto `pagos-app` (PAY-8 a PAY-14, DEC-2 y DEC-3). `scripts/sembrar-demo.mts` siembra ese mismo plan, con ramas y PRs, en un repo real.
+- **Links a GitHub:** ítems, tareas, ramas, PRs, decisiones y commits abren su página (`src/domain/enlaces.ts`), tanto en las pantallas como en lo que `get_item` le da a un agente.
+- **Rama de una tarea:** es la que lleva el ID de la tarea después del ID del ítem, en su nombre (`feat/PAY-12-T3-webhook`) o en el título de su PR. La app y `get_item` sugieren ese nombre, así que el vínculo aparece solo al sincronizar.
+- **Datos de la demo:** `src/demo/` contiene el proyecto `pagos-app`: el plan (PAY-8 a PAY-14, DEC-2 y DEC-3), las ramas y los PRs. `scripts/sembrar-demo.mts` siembra esos mismos datos en [glender222/pagos-app](https://github.com/glender222/pagos-app). Ana, Beto y Clara son ficticios.
 - **Ediciones externas:** un commit en la rama hub que no es de `hub-bot` abre una alerta roja. El owner la acepta (si los archivos cumplen el esquema) o la revierte con otro commit.
 - **Onboarding con IA:** se genera con OpenAI (`OPENAI_API_KEY` y `OPENAI_MODEL`, opcionales) a partir del índice; el código no se envía. Si la respuesta menciona un ítem, una decisión, un módulo o una persona que no existe, se descarta.
 - **Diseño:** [DESIGN.md](DESIGN.md) es la fuente de los colores, la tipografía, los componentes y las reglas de la interfaz. Los tests comparan sus tokens con los de la app y cuentan las acciones primarias de cada pantalla.

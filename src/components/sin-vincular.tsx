@@ -1,12 +1,13 @@
 /** HU-11 · Bandeja Sin vincular: ramas y PRs activos sin ítem (pantalla de Stitch). */
 import Link from "next/link";
 import { haceCuanto, plural, type Proyecto, type RamaVinculada } from "@/domain/vista";
+import { RUTAS } from "@/domain/markdown";
 import { borradorDesdeRama, itemsQueComparten, modulosDeArchivos } from "@/domain/sin-vincular";
 import { AccionesFila, AsignarSugerido, FormCrearDesdeRama, type OpcionItem } from "./editor/sin-vincular";
 import { BotonSincronizar } from "./editor/controles";
 import type { Editor } from "./editor/tipos";
 import { Icono } from "./icono";
-import { Avatar, BOTON_SECUNDARIO, Mono } from "./ui";
+import { Avatar, BOTON_SECUNDARIO, LinkGithub, Mono } from "./ui";
 
 const ACTIVOS = ["propuesta", "en_curso", "en_review"];
 
@@ -28,7 +29,7 @@ export function SinVincular({
   seleccionada: string | null;
   siguienteId: string;
 }) {
-  const { datos, sinVincular } = proyecto;
+  const { datos, sinVincular, enlaces: gh } = proyecto;
   const activos = datos.items.filter((i) => ACTIVOS.includes(i.estado));
   const href = (rama: string | null) =>
     rama ? `${base}/sin-vincular?crear=${encodeURIComponent(rama)}` : `${base}/sin-vincular`;
@@ -97,14 +98,20 @@ export function SinVincular({
                         <>
                           <Icono nombre="merge" className="shrink-0 text-[18px] text-info" />
                           <h2 className="text-body-md">
-                            <Mono>PR #{r.pr.numero}</Mono> {r.pr.titulo}
+                            <LinkGithub href={gh.pr(r.pr.numero)}>
+                              <Mono>PR #{r.pr.numero}</Mono> {r.pr.titulo}
+                            </LinkGithub>
                           </h2>
-                          <Mono className="text-text-muted">({r.nombre})</Mono>
+                          <LinkGithub href={gh.rama(r)} className="font-mono text-mono-sm text-text-muted">
+                            {r.nombre}
+                          </LinkGithub>
                         </>
                       ) : (
                         <>
                           <Icono nombre="fork_right" className="shrink-0 text-[18px] text-text-muted" />
-                          <h2 className="font-mono text-mono-sm">{r.nombre}</h2>
+                          <h2 className="font-mono text-mono-sm">
+                            <LinkGithub href={gh.rama(r)}>{r.nombre}</LinkGithub>
+                          </h2>
                         </>
                       )}
                     </div>
@@ -142,8 +149,10 @@ export function SinVincular({
           </section>
           <p className="px-xs text-label-sm text-text-muted">
             Ignorar agrega la rama a <Mono className="text-text-muted">ramas_ignoradas</Mono> en{" "}
-            <Mono className="text-text-muted">docs/hub/config.yml</Mono> (rama{" "}
-            <Mono className="text-text-muted">hub</Mono>
+            <LinkGithub href={gh.archivo(RUTAS.config)} className="font-mono text-mono-sm">
+              {RUTAS.config}
+            </LinkGithub>{" "}
+            (rama <Mono className="text-text-muted">hub</Mono>
             ).
           </p>
         </div>

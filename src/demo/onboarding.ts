@@ -26,6 +26,6 @@ export const ONBOARDING_DEMO: Onboarding = {
       item_id: "PAY-14",
     },
     { texto: "Antes de tocar src/checkout, coordina con Ana y revisa el error del carrito.", item_id: "PAY-13" },
-    { texto: "Nombra tus ramas con el ID del ítem, por ejemplo feat/PAY-14-sdk." },
+    { texto: "Nombra tu rama con el ID del ítem y de la tarea, por ejemplo feat/PAY-14-T1-sdk." },
   ],
 };

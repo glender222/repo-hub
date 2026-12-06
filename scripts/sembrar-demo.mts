@@ -3,8 +3,8 @@
  *
  *   GITHUB_TOKEN=$(gh auth token) pnpm tsx scripts/sembrar-demo.mts glender222/pagos-app
  *
- * - main: un esqueleto mínimo de la app de pagos.
- * - Ramas y PRs con los mismos nombres que la demo. Los commits son de la cuenta
+ * - main: un esqueleto mínimo de la app de pagos y el bloque de Repo Hub en AGENTS.md.
+ * - Ramas y PRs de la demo (src/demo/repo.ts). Los commits son de la cuenta
  *   dueña del token y con la fecha en que se corre (no se inventan autores ni fechas).
  * - hub: PAY-8 a PAY-14, DEC-2, DEC-3 y config.yml, con el escritor de la app.
  *   Los ítems y decisiones que no son de la demo se borran (quedan en el historial).
@@ -15,6 +15,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { octokitCon } from "../src/adapters/github/cliente";
 import { RamaHub } from "../src/adapters/github/rama-hub";
+import { RAMAS } from "../src/demo/repo";
+import { bloqueAgentes, conBloque, URL_MCP } from "../src/domain/agents-md";
+import { leerConfig } from "../src/domain/markdown";
 import { HUB_BOT } from "../src/domain/schemas";
 
 const token = process.env.GITHUB_TOKEN;
@@ -45,62 +48,6 @@ const BASE: Record<string, string> = {
   "src/lib/logger.ts": fn("log(mensaje: string)", "console.log(mensaje);"),
   "src/lib/http.ts": fn("ok(datos: unknown)", "return Response.json(datos);"),
 };
-
-type Siembra = { rama: string; mensaje: string; archivos: string[]; pr?: string; mergear?: boolean };
-const RAMAS: Siembra[] = [
-  {
-    rama: "feat/PAY-8-hmac",
-    mensaje: "Firma HMAC en las notificaciones IPN",
-    archivos: ["src/ipn/firma.ts", "src/ipn/firma.test.ts", "src/ipn/receptor.ts"],
-    pr: "PAY-8: firma HMAC en IPN",
-    mergear: true,
-  },
-  {
-    rama: "feat/PAY-9-auth",
-    mensaje: "Refactor del módulo auth",
-    archivos: ["src/auth/sesiones.ts", "src/auth/guards.ts", "src/auth/auth.test.ts"],
-    pr: "PAY-9: refactor del módulo auth",
-  },
-  {
-    rama: "feat/PAY-11-retries",
-    mensaje: "Reintentos de webhook con backoff",
-    archivos: ["src/webhooks/cola.ts", "src/webhooks/backoff.ts"],
-    pr: "PAY-11: reintentos de webhook",
-  },
-  {
-    rama: "feat/PAY-12-api",
-    mensaje: "API de cobro con Yape",
-    archivos: ["src/payments/yape.ts", "src/payments/yape.test.ts", "src/payments/index.ts", "src/checkout/metodos.ts"],
-    pr: "PAY-12: API de cobro con Yape",
-  },
-  {
-    rama: "feat/PAY-12-webhook",
-    mensaje: "Webhook de confirmación de Yape",
-    archivos: ["src/payments/webhook.ts", "src/payments/webhook.test.ts"],
-  },
-  {
-    rama: "hotfix/checkout-fix",
-    mensaje: "Corrige el total del carrito",
-    archivos: ["src/checkout/total.ts", "src/checkout/total.test.ts"],
-  },
-  {
-    rama: "experimento-graphql",
-    mensaje: "Prueba de una API GraphQL",
-    archivos: [
-      "src/api/schema.graphql",
-      "src/api/resolvers.ts",
-      "src/api/server.ts",
-      "src/api/context.ts",
-      "src/api/index.ts",
-    ],
-  },
-  {
-    rama: "chore/logging",
-    mensaje: "Mejoras de logging",
-    archivos: ["src/lib/logger.ts", "src/lib/http.ts", "src/lib/errores.ts"],
-    pr: "Mejoras de logging",
-  },
-];
 
 const es404 = (e: unknown) => (e as { status?: number }).status === 404;
 
@@ -136,31 +83,35 @@ if (!arbol.tree.some((f) => f.path === "src/checkout/total.ts")) {
 }
 
 // --- ramas y PRs ------------------------------------------------------------
-for (const s of RAMAS) {
-  if (!(await punta(s.rama))) {
+for (const r of RAMAS) {
+  if (!r.mensaje) continue; // solo existe en la demo
+  if (!(await punta(r.nombre))) {
     const archivos = Object.fromEntries(
-      s.archivos.map((a) => [a, `${BASE[a] ?? ""}${a.endsWith(".graphql") ? "#" : "//"} ${s.mensaje}\n`]),
+      r.archivos.map((a) => [a, `${BASE[a] ?? ""}${a.endsWith(".graphql") ? "#" : "//"} ${r.mensaje}\n`]),
     );
-    const sha = await commit(base, s.mensaje, archivos);
-    await gh.git.createRef({ ...repo, ref: `refs/heads/${s.rama}`, sha });
-    console.log(`rama ${s.rama}`);
+    const sha = await commit(base, r.mensaje, archivos);
+    await gh.git.createRef({ ...repo, ref: `refs/heads/${r.nombre}`, sha });
+    console.log(`rama ${r.nombre}`);
   }
-  if (!s.pr) continue;
-  const { data: prs } = await gh.pulls.list({ ...repo, state: "all", head: `${owner}:${s.rama}` });
-  let pr = prs[0] as { number: number; merged_at: string | null } | undefined;
+  if (!r.pr) continue;
+  const { data: prs } = await gh.pulls.list({ ...repo, state: "all", head: `${owner}:${r.nombre}` });
+  let pr = prs[0] as { number: number; title: string; merged_at: string | null } | undefined;
   if (!pr) {
     pr = (
       await gh.pulls.create({
         ...repo,
-        head: s.rama,
+        head: r.nombre,
         base: principal,
-        title: s.pr,
+        title: r.pr.titulo,
         body: "PR de la historia de la demo de Repo Hub.",
       })
     ).data;
-    console.log(`PR #${pr.number} ${s.pr}`);
+    console.log(`PR #${pr.number} ${r.pr.titulo}`);
+  } else if (pr.title !== r.pr.titulo) {
+    await gh.pulls.update({ ...repo, pull_number: pr.number, title: r.pr.titulo });
+    console.log(`PR #${pr.number} ahora se titula ${r.pr.titulo}`);
   }
-  if (s.mergear && !pr.merged_at) {
+  if (r.pr.estado === "mergeado" && !pr.merged_at) {
     await gh.pulls.merge({ ...repo, pull_number: pr.number });
     console.log(`PR #${pr.number} mergeado`);
   }
@@ -194,5 +145,17 @@ for (const carpeta of ["docs/hub/items", "docs/hub/decisions"]) {
     });
     console.log(`hub borra ${f.ruta}`);
   }
+}
+
+// --- AGENTS.md ---------------------------------------------------------------
+const { clave } = leerConfig(readFileSync(join(FIXTURES, "docs/hub/config.yml"), "utf8"));
+const bloque = bloqueAgentes({ clave, urlMcp: URL_MCP });
+const main = new RamaHub(gh, repo, principal);
+const agents = await main.leer("AGENTS.md");
+if (conBloque(agents?.contenido ?? null, bloque) !== agents?.contenido) {
+  await main.actualizar("AGENTS.md", `setup_agents_md ${clave}${trailer}`, (a) =>
+    conBloque(a?.contenido ?? null, bloque),
+  );
+  console.log(`${principal}: bloque de AGENTS.md al día`);
 }
 console.log("Listo");

@@ -68,6 +68,24 @@ export function escribirItem(item: Item): string {
   return unir(resto, descripcion);
 }
 
+export type Lineas = { desde: number; hasta: number };
+
+/**
+ * Líneas (desde 1) que ocupa cada tarea en el .md de su ítem, tal como lo escribe
+ * Repo Hub. Si alguien edita el archivo a mano, coinciden otra vez al reescribirlo.
+ */
+export function lineasDeTareas(item: Item): Map<string, Lineas> {
+  const texto = escribirItem(item).split("\n");
+  const lineas = new Map<string, Lineas>();
+  let actual: Lineas | undefined;
+  for (let n = texto.indexOf("tareas:") + 1; texto[n]?.startsWith("  "); n++) {
+    const id = /^ {2}- id: (\S+)$/.exec(texto[n]!)?.[1];
+    if (id) lineas.set(id, (actual = { desde: n + 1, hasta: n + 1 }));
+    else if (actual) actual.hasta = n + 1;
+  }
+  return lineas;
+}
+
 // --- Decisión ---------------------------------------------------------------
 
 const SECCION = /^##\s+(Contexto|Decisi[oó]n)\s*$/gim;

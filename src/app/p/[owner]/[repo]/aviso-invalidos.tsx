@@ -1,7 +1,9 @@
 import { Icono } from "@/components/icono";
+import { LinkGithub } from "@/components/ui";
+import type { EnlacesGithub } from "@/domain/enlaces";
 
 /** Archivos de la rama hub que alguien editó a mano y ya no cumplen el esquema. */
-export function AvisoInvalidos({ rutas }: { rutas: string[] }) {
+export function AvisoInvalidos({ rutas, enlaces }: { rutas: string[]; enlaces: EnlacesGithub }) {
   if (rutas.length === 0) return null;
   return (
     <div
@@ -10,12 +12,13 @@ export function AvisoInvalidos({ rutas }: { rutas: string[] }) {
     >
       <Icono nombre="warning" className="shrink-0 text-[16px] text-warning" />
       <span>
-        No se muestran {rutas.length === 1 ? "este archivo" : "estos archivos"} de la rama hub porque no cumplen el
-        formato:{" "}
+        {rutas.length === 1
+          ? "Este archivo de la rama hub no cumple el formato y no se muestra:"
+          : "Estos archivos de la rama hub no cumplen el formato y no se muestran:"}
         {rutas.map((r) => (
-          <code key={r} className="mx-xs font-mono text-mono-sm">
+          <LinkGithub key={r} href={enlaces.archivo(r)} className="ml-xs font-mono text-mono-sm">
             {r}
-          </code>
+          </LinkGithub>
         ))}
       </span>
     </div>

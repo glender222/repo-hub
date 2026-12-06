@@ -1,9 +1,13 @@
 /**
- * Lo que la demo simula del repo glender222/pagos-app: equipo, ramas, PRs y
- * actividad. El plan (ítems y decisiones) vive en ./hub/docs/hub, igual que en
- * la rama hub real. Todo es relativo a DEMO_AHORA para que sea determinista.
+ * Equipo, ramas, PRs y actividad de la demo. El plan (ítems y decisiones) vive en
+ * ./hub/docs/hub, igual que en la rama hub real. Las ramas y los PRs existen de
+ * verdad en glender222/pagos-app: los crea scripts/sembrar-demo.mts con estos mismos
+ * datos, así los links de la demo funcionan. Todo es relativo a DEMO_AHORA para que
+ * sea determinista.
  */
-import type { Evento, Miembro, Rama } from "@/domain/vista";
+import type { Evento, Miembro, Rama } from "../domain/vista";
+
+export const REPO_DEMO = { owner: "glender222", nombre: "pagos-app" };
 
 export const DEMO_AHORA = "2026-12-06T12:00:00-05:00";
 
@@ -27,38 +31,49 @@ export const MIEMBROS: Miembro[] = [
   },
 ];
 
-export const RAMAS: Rama[] = [
+/** `mensaje` es el commit con el que se siembra la rama; sin él, la rama solo existe en la demo. */
+export type RamaDemo = Rama & { mensaje?: string };
+
+/** Los PRs van en el orden en que se siembran: GitHub los numera desde 1. */
+export const RAMAS: RamaDemo[] = [
   // Vinculadas por ID
   {
     nombre: "feat/PAY-8-hmac",
+    mensaje: "Firma HMAC en las notificaciones IPN",
     autor: "ana",
     archivos: ["src/ipn/firma.ts", "src/ipn/firma.test.ts", "src/ipn/receptor.ts"],
     ultimoCommit: hace(24 * 6),
-    pr: { numero: 35, titulo: "PAY-8: firma HMAC en IPN", estado: "mergeado" },
+    pr: { numero: 1, titulo: "PAY-8: firma HMAC en IPN", estado: "mergeado" },
   },
   {
     nombre: "feat/PAY-9-auth",
+    mensaje: "Refactor del módulo auth",
     autor: "beto",
     archivos: ["src/auth/sesiones.ts", "src/auth/guards.ts", "src/auth/auth.test.ts"],
     ultimoCommit: hace(20),
-    pr: { numero: 39, titulo: "PAY-9: refactor del módulo auth", estado: "abierto" },
+    pr: { numero: 2, titulo: "PAY-9: refactor del módulo auth", estado: "abierto" },
   },
   {
     nombre: "feat/PAY-11-retries",
+    mensaje: "Reintentos de webhook con backoff",
     autor: "clara",
     archivos: ["src/webhooks/cola.ts", "src/webhooks/backoff.ts"],
     ultimoCommit: hace(9),
-    pr: { numero: 43, titulo: "PAY-11: reintentos de webhook", estado: "abierto" },
+    pr: { numero: 3, titulo: "PAY-11: reintentos de webhook", estado: "abierto" },
   },
   {
     nombre: "feat/PAY-12-api",
+    mensaje: "API de cobro con Yape",
     autor: "ana",
     archivos: ["src/payments/yape.ts", "src/payments/yape.test.ts", "src/payments/index.ts", "src/checkout/metodos.ts"],
     ultimoCommit: hace(1),
-    pr: { numero: 41, titulo: "PAY-12: API de cobro con Yape", estado: "abierto" },
+    // Vinculada a T1 por el título del PR.
+    pr: { numero: 4, titulo: "PAY-12/T1: API de cobro con Yape", estado: "abierto" },
   },
   {
-    nombre: "feat/PAY-12-webhook",
+    // Vinculada a T3 por su nombre.
+    nombre: "feat/PAY-12-T3-webhook",
+    mensaje: "Webhook de confirmación de Yape",
     autor: "beto",
     archivos: ["src/payments/webhook.ts", "src/payments/webhook.test.ts"],
     ultimoCommit: hace(4),
@@ -67,6 +82,7 @@ export const RAMAS: Rama[] = [
   // Sin vincular
   {
     nombre: "hotfix/checkout-fix",
+    mensaje: "Corrige el total del carrito",
     autor: "clara",
     archivos: ["src/checkout/total.ts", "src/checkout/total.test.ts"],
     ultimoCommit: hace(3),
@@ -74,6 +90,7 @@ export const RAMAS: Rama[] = [
   },
   {
     nombre: "experimento-graphql",
+    mensaje: "Prueba de una API GraphQL",
     autor: "beto",
     archivos: [
       "src/api/schema.graphql",
@@ -87,10 +104,11 @@ export const RAMAS: Rama[] = [
   },
   {
     nombre: "chore/logging",
+    mensaje: "Mejoras de logging",
     autor: "ana",
     archivos: ["src/lib/logger.ts", "src/lib/http.ts", "src/lib/errores.ts"],
     ultimoCommit: hace(24),
-    pr: { numero: 45, titulo: "Mejoras de logging", estado: "abierto" },
+    pr: { numero: 5, titulo: "Mejoras de logging", estado: "abierto" },
   },
   // Fuera de la ventana de actividad (40 días): no aparece
   { nombre: "spike/pagos-qr", autor: "clara", archivos: ["src/checkout/qr.ts"], ultimoCommit: hace(24 * 40), pr: null },

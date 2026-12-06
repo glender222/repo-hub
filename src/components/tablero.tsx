@@ -2,10 +2,21 @@ import { BotonSincronizar } from "./editor/controles";
 import { ModalItem } from "./editor/modal-item";
 import type { Editor } from "./editor/tipos";
 import Link from "next/link";
+import { RUTAS } from "@/domain/markdown";
 import { haceCuanto, plural, tablero, type ItemResumen, type Proyecto } from "@/domain/vista";
 import { AvisoCruce } from "./aviso-cruce";
 import { Icono } from "./icono";
-import { Avatar, BadgeAgente, BOTON_PRIMARIO, BOTON_SECUNDARIO, ChipTipo, ESTADO_ITEM, Mono } from "./ui";
+import {
+  Avatar,
+  BadgeAgente,
+  BOTON_PRIMARIO,
+  BOTON_SECUNDARIO,
+  ChipTipo,
+  ESTADO_ITEM,
+  LinkGithub,
+  Mono,
+  SenalCruce,
+} from "./ui";
 
 export function AvisosDeCruce({
   proyecto,
@@ -20,6 +31,7 @@ export function AvisosDeCruce({
 }) {
   const avisos = itemActual ? proyecto.avisos.filter((a) => a.items.includes(itemActual)) : proyecto.avisos;
   return avisos.map((a) => {
+    const rama = proyecto.ramas.find((r) => r.nombre === a.rama);
     const autor = a.autor ? proyecto.miembro(a.autor).nombre : null;
     const otros = itemActual ? a.items.filter((i) => i !== itemActual) : a.items;
     const que = itemActual ? a.archivos.join(", ") : a.modulos.join(", ");
@@ -43,7 +55,14 @@ export function AvisosDeCruce({
         }
       >
         Cruce: {itemActual ? "" : "la rama "}
-        <Mono>{a.rama}</Mono> ({a.tipo === "sin_item" ? "sin ítem" : "fuera de su plan"}
+        {rama ? (
+          <LinkGithub href={proyecto.enlaces.rama(rama)} className="font-mono text-mono-sm">
+            {a.rama}
+          </LinkGithub>
+        ) : (
+          <Mono>{a.rama}</Mono>
+        )}{" "}
+        ({a.tipo === "sin_item" ? "sin ítem" : "fuera de su plan"}
         {autor ? `, ${autor}` : ""}) toca <Mono>{que}</Mono>,{" "}
         {itemActual ? (
           <>
@@ -99,8 +118,11 @@ export function Tablero({
         <div className="flex flex-col gap-xs">
           <h1 className="font-headline text-headline-lg">Tablero</h1>
           <p className="text-body-md text-text-muted">
-            Coordinación docs-as-code en <Mono className="text-text">docs/hub/items/</Mono> · rama{" "}
-            <Mono className="text-text">hub</Mono>
+            Coordinación docs-as-code en{" "}
+            <LinkGithub href={proyecto.enlaces.arbol("hub", RUTAS.items)} className="font-mono text-mono-sm text-text">
+              {RUTAS.items}/
+            </LinkGithub>{" "}
+            · rama <Mono className="text-text">hub</Mono>
           </p>
         </div>
         <div className="flex items-center gap-sm">
@@ -183,13 +205,9 @@ function Tarjeta({ item, proyecto, base }: { item: ItemResumen; proyecto: Proyec
   return (
     <article className="relative flex flex-col gap-sm rounded-lg border border-border bg-surface p-md transition-colors hover:bg-surface-raised">
       <header className="flex items-center justify-between gap-sm">
-        <div className="flex items-center gap-xs">
+        <div className="flex items-center gap-sm">
           <Mono className="text-text-muted">{item.id}</Mono>
-          {item.conCruce && (
-            <span title="Cruce activo" className="inline-flex items-center justify-center p-xs">
-              <span className="inline-block h-2 w-2 rounded-full bg-warning" aria-label="Cruce activo" />
-            </span>
-          )}
+          {item.conCruce && <SenalCruce />}
         </div>
         <ChipTipo tipo={item.tipo} />
       </header>

@@ -4,7 +4,7 @@ import { haceCuanto, vistaEquipo, type Proyecto } from "@/domain/vista";
 import { BotonTarea } from "./editor/controles";
 import type { Editor } from "./editor/tipos";
 import { Icono } from "./icono";
-import { BadgeAgente, Mono } from "./ui";
+import { BadgeAgente, ChipPr, LinkGithub, Mono, SenalCruce } from "./ui";
 
 function lista(ids: string[]) {
   return ids.length <= 1 ? (ids[0] ?? "") : `${ids.slice(0, -1).join(", ")} y ${ids.at(-1)}`;
@@ -24,20 +24,9 @@ function Columna({ titulo, children }: { titulo: string; children: React.ReactNo
 
 const Ninguna = () => <span className="text-body-md text-text-muted">Ninguna</span>;
 
-function ChipPr({ numero, estado }: { numero: number; estado: string }) {
-  return (
-    <span className="inline-flex items-center gap-xs rounded-full bg-info px-sm py-xs text-label-sm text-background">
-      <Icono nombre="merge" className="text-[14px]" />
-      <span className="tabular-nums">
-        PR #{numero} {estado}
-      </span>
-    </span>
-  );
-}
-
 export function Equipo({ proyecto, base, editor }: { proyecto: Proyecto; base: string; editor?: Editor }) {
   const v = vistaEquipo(proyecto);
-  const { datos } = proyecto;
+  const { datos, enlaces: gh } = proyecto;
   return (
     <>
       <header className="flex flex-wrap items-center justify-between gap-md border-b border-border pb-md">
@@ -88,17 +77,18 @@ export function Equipo({ proyecto, base, editor }: { proyecto: Proyecto; base: s
                     <Ninguna />
                   ) : (
                     tareas.map((t) => (
-                      <Link
-                        key={`${t.itemId}/${t.id}`}
-                        href={`${base}/items/${t.itemId}`}
-                        className="flex flex-col items-start gap-xs hover:underline"
-                      >
-                        <Mono>
+                      <div key={`${t.itemId}/${t.id}`} className="flex flex-col items-start gap-xs">
+                        <LinkGithub href={t.url} className="font-mono text-mono-sm">
                           {t.itemId} · {t.id}
-                        </Mono>
-                        <span className="text-body-md text-text-muted">{t.titulo}</span>
+                        </LinkGithub>
+                        <Link
+                          href={`${base}/items/${t.itemId}`}
+                          className="text-body-md text-text-muted hover:underline"
+                        >
+                          {t.titulo}
+                        </Link>
                         {t.via === "mcp" && <BadgeAgente texto="via mcp" chico />}
-                      </Link>
+                      </div>
                     ))
                   )}
                 </Columna>
@@ -108,9 +98,11 @@ export function Equipo({ proyecto, base, editor }: { proyecto: Proyecto; base: s
                   ) : (
                     ramas.map((r) => (
                       <div key={r.nombre} className="flex flex-col items-start gap-xs">
-                        <Mono>{r.nombre}</Mono>
+                        <LinkGithub href={gh.rama(r)} className="font-mono text-mono-sm">
+                          {r.nombre}
+                        </LinkGithub>
                         {r.pr ? (
-                          <ChipPr numero={r.pr.numero} estado={r.pr.estado} />
+                          <ChipPr pr={r.pr} href={gh.pr(r.pr.numero)} />
                         ) : (
                           <span className="text-label-sm text-text-muted">sin PR</span>
                         )}
@@ -123,25 +115,24 @@ export function Equipo({ proyecto, base, editor }: { proyecto: Proyecto; base: s
                     <Ninguna />
                   ) : (
                     sinItem.map(({ rama: r, aviso }) => (
-                      <Link
-                        key={r.nombre}
-                        href={`${base}/sin-vincular?crear=${encodeURIComponent(r.nombre)}`}
-                        className="flex flex-col items-start gap-xs hover:underline"
-                      >
-                        <Mono>{r.pr ? `PR #${r.pr.numero}` : r.nombre}</Mono>
-                        {aviso ? (
-                          <span className="inline-flex items-center gap-xs rounded-full bg-warning px-sm py-xs text-label-sm text-background">
-                            <Icono nombre="warning" className="text-[14px]" />
-                            Toca {lista(aviso.items)}
-                          </span>
-                        ) : r.pr ? (
-                          <span className="text-body-md text-text-muted">{r.pr.titulo}</span>
-                        ) : (
-                          <span className="text-label-sm text-text-muted tabular-nums">
-                            {haceCuanto(r.ultimoCommit, datos.ahora)}
-                          </span>
-                        )}
-                      </Link>
+                      <div key={r.nombre} className="flex flex-col items-start gap-xs">
+                        <LinkGithub href={r.pr ? gh.pr(r.pr.numero) : gh.rama(r)} className="font-mono text-mono-sm">
+                          {r.pr ? `PR #${r.pr.numero}` : r.nombre}
+                        </LinkGithub>
+                        <Link
+                          href={`${base}/sin-vincular?crear=${encodeURIComponent(r.nombre)}`}
+                          className="text-body-md text-text-muted hover:underline"
+                        >
+                          {aviso ? (
+                            <span className="inline-flex items-center gap-xs rounded-full bg-warning px-sm py-xs text-label-sm text-background">
+                              <Icono nombre="warning" className="text-[14px]" />
+                              Toca {lista(aviso.items)}
+                            </span>
+                          ) : (
+                            (r.pr?.titulo ?? haceCuanto(r.ultimoCommit, datos.ahora))
+                          )}
+                        </Link>
+                      </div>
                     ))
                   )}
                 </Columna>
@@ -172,21 +163,23 @@ export function Equipo({ proyecto, base, editor }: { proyecto: Proyecto; base: s
                 key={g.item.id}
                 className="flex items-center justify-between gap-sm rounded-md border border-border bg-surface-raised p-sm"
               >
-                <Link href={`${base}/items/${g.item.id}`} className="flex min-w-0 flex-col gap-xs hover:underline">
-                  <span className="flex items-center gap-xs">
-                    <Mono className="text-text-muted">{g.item.id}</Mono>
-                    {g.conCruce && (
-                      <span className="inline-flex items-center gap-xs text-label-sm text-warning">
-                        <span aria-hidden className="inline-block h-2 w-2 rounded-full bg-warning" />
-                        cruce activo
-                      </span>
-                    )}
+                <div className="flex min-w-0 flex-col gap-xs">
+                  <Link href={`${base}/items/${g.item.id}`} className="flex min-w-0 flex-col gap-xs hover:underline">
+                    <span className="flex items-center gap-sm">
+                      <Mono className="text-text-muted">{g.item.id}</Mono>
+                      {g.conCruce && <SenalCruce />}
+                    </span>
+                    <span className="truncate text-body-md">{g.item.titulo}</span>
+                  </Link>
+                  <span className="flex flex-wrap items-center gap-sm text-label-sm text-text-muted">
+                    {g.libres.map((t) => (
+                      <LinkGithub key={t.id} href={t.url} titulo={t.titulo} className="font-mono text-mono-sm">
+                        {t.id}
+                      </LinkGithub>
+                    ))}
+                    {g.libres.length === 1 ? "libre" : "libres"}
                   </span>
-                  <span className="truncate text-body-md">{g.item.titulo}</span>
-                  <span className="text-label-sm text-text-muted tabular-nums">
-                    {g.libres.length === 1 ? `${g.libres[0]!.id} libre` : `${g.libres.length} libres`}
-                  </span>
-                </Link>
+                </div>
                 {editor ? (
                   <BotonTarea editor={editor} itemId={g.item.id} taskId={g.libres[0]!.id} op="tomar" />
                 ) : (
@@ -210,10 +203,12 @@ export function Equipo({ proyecto, base, editor }: { proyecto: Proyecto; base: s
                     className="flex items-center justify-between gap-sm rounded-md border border-border bg-background p-sm"
                   >
                     <div className="flex min-w-0 flex-col gap-xs">
-                      <Mono className="text-text-muted">
+                      <LinkGithub href={b.url} className="font-mono text-mono-sm text-text-muted">
                         {b.itemId} · {b.id}
-                      </Mono>
-                      <span className="truncate text-body-md">{b.titulo}</span>
+                      </LinkGithub>
+                      <Link href={`${base}/items/${b.itemId}`} className="truncate text-body-md hover:underline">
+                        {b.titulo}
+                      </Link>
                       <span className="inline-flex items-center gap-xs text-label-sm text-warning">
                         <Icono nombre="lock" className="text-[14px]" />
                         {espera}

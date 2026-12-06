@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { leerConfig, leerDecision, leerItem } from "@/domain/markdown";
 import { compararIds, construirProyecto, type DatosProyecto, type Proyecto } from "@/domain/vista";
-import { ACTIVIDAD, DEMO_AHORA, MIEMBROS, RAMAS, ULTIMA_SYNC } from "./repo";
+import { ACTIVIDAD, DEMO_AHORA, MIEMBROS, RAMAS, REPO_DEMO, ULTIMA_SYNC } from "./repo";
 
 const HUB = join(process.cwd(), "src/demo/hub/docs/hub");
 
@@ -20,8 +20,8 @@ export function datosDemo(): DatosProyecto {
     .filter((f) => f.endsWith(".md"))
     .map((f) => leerDecision(leer(`decisions/${f}`), f));
   return {
-    nombre: "pagos-app",
-    repo: { owner: "glender222", nombre: "pagos-app" },
+    nombre: REPO_DEMO.nombre,
+    repo: REPO_DEMO,
     config: leerConfig(leer("config.yml")),
     miembros: MIEMBROS,
     items,

@@ -14,6 +14,7 @@ import { contextoDe } from "@/services/contexto";
 import { cargarProyecto } from "@/services/lectura";
 import { registrarIngreso } from "@/services/miembros";
 import { crearProyecto } from "@/services/proyectos";
+import { sincronizar } from "@/services/sincronizacion";
 import { crearTokenAgente, misTokens, revocarToken } from "@/services/tokens";
 import { githubFalso } from "./github-falso";
 import { server } from "./setup";
@@ -98,7 +99,10 @@ describe.runIf(process.env.TEST_DATABASE)("MCP (integración)", () => {
       clientInfo: { name: "t", version: "1" },
     });
     expect(init.cuerpo.result).toMatchObject({ protocolVersion: "2025-06-18", serverInfo: { name: "repo-hub" } });
-    expect(init.cuerpo.result.instructions).toContain("check_overlap");
+    const instrucciones: string = init.cuerpo.result.instructions;
+    const nombrados = instrucciones.match(/[a-z]+(?:_[a-z]+)+/g)!;
+    expect(nombrados.filter((x) => !(x in toolInputs) && x !== "rama_sugerida")).toEqual([]);
+    expect(nombrados).toEqual(expect.arrayContaining(["check_overlap", "rama_sugerida"]));
 
     const notif = await POST(
       new Request("http://localhost/api/mcp", {
@@ -188,6 +192,30 @@ describe.runIf(process.env.TEST_DATABASE)("MCP (integración)", () => {
       (await call("check_overlap", { paths: ["src/cart/a.ts"], item_id: "PAY-2" })).structuredContent.cruces,
     ).toEqual([]);
     expect((await call("check_overlap", { paths: [] })).structuredContent.code).toBe("VALIDATION");
+  });
+
+  it("HU-23: la rama creada con rama_sugerida queda vinculada sola a la tarea al sincronizar", async () => {
+    await call("create_item", {
+      titulo: "Pagos con Yape",
+      tipo: "feature",
+      modulos: ["src/payments"],
+      tareas: [{ titulo: "API de cobro" }, { titulo: "Webhook de confirmación" }],
+    });
+    await call("claim_task", { item_id: "PAY-1", task_id: "T2" });
+    const leer = async () => (await call("get_item", { id: "PAY-1" })).structuredContent;
+    const antes = await leer();
+    expect(antes.tareas[1]).toMatchObject({ rama: null, rama_sugerida: "feat/PAY-1-T2-webhook-de-confirmacion" });
+
+    // El agente crea la rama con ese nombre y la sube.
+    const rama = antes.tareas[1].rama_sugerida;
+    gh.ramaTrabajo(rama, { autor: "ana", archivos: ["src/payments/webhook.ts"], fecha: new Date().toISOString() });
+    await sincronizar(await contextoDe("glender222", "pagos-app", ana, "ui"));
+
+    const despues = await leer();
+    expect(despues.tareas.map((t: { rama: string | null }) => t.rama)).toEqual([null, rama]);
+    expect(despues.ramas).toEqual([
+      expect.objectContaining({ nombre: rama, url: `https://github.com/glender222/pagos-app/tree/${rama}` }),
+    ]);
   });
 
   it("link_branch: vincula y da ALREADY_LINKED si ya es de otro ítem", async () => {

@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { proyectoDemo } from "@/demo/cargar";
+import { RAMAS } from "@/demo/repo";
 import { borradorDesdeRama, itemsQueComparten } from "@/domain/sin-vincular";
 import {
   detalleItem,
@@ -67,6 +68,18 @@ describe("tablero de la demo", () => {
   });
 });
 
+describe("los links de la demo llevan a algo que existe en pagos-app (HU-23)", () => {
+  it("cada rama que se ve es una de las que crea scripts/sembrar-demo.mts", () => {
+    const sembradas = RAMAS.filter((r) => r.mensaje).map((r) => r.nombre);
+    expect(p.ramas.map((r) => r.nombre).sort()).toEqual([...sembradas].sort());
+  });
+
+  it("los PRs llevan el número que les da GitHub al sembrarlos en orden", () => {
+    const numeros = RAMAS.filter((r) => r.mensaje).flatMap((r) => (r.pr ? [r.pr.numero] : []));
+    expect(numeros).toEqual(numeros.map((_, i) => i + 1));
+  });
+});
+
 describe("detalle de PAY-12", () => {
   const d = detalleItem(p, "PAY-12")!;
 
@@ -78,10 +91,18 @@ describe("detalle de PAY-12", () => {
     ]);
   });
 
+  it("T1 tiene rama por el título de su PR, T3 por el nombre y T2 solo una sugerida (HU-23)", () => {
+    expect(d.tareas.map((t) => [t.id, t.rama?.nombre ?? null, t.ramaSugerida])).toEqual([
+      ["T1", "feat/PAY-12-api", "feat/PAY-12-T1-api-de-cobro"],
+      ["T2", null, "feat/PAY-12-T2-pantalla-de-pago"],
+      ["T3", "feat/PAY-12-T3-webhook", "feat/PAY-12-T3-webhook-de-confirmacion"],
+    ]);
+  });
+
   it("ramas, decisiones y actividad", () => {
     expect(d.ramas.map((r) => [r.nombre, r.autor, r.archivos.length, r.pr?.numero ?? null])).toEqual([
-      ["feat/PAY-12-api", "ana", 4, 41],
-      ["feat/PAY-12-webhook", "beto", 2, null],
+      ["feat/PAY-12-api", "ana", 4, 4],
+      ["feat/PAY-12-T3-webhook", "beto", 2, null],
     ]);
     expect(d.decisiones.map((x) => [x.id, x.autor, x.via, x.fecha])).toEqual([["DEC-3", "beto", "mcp", "2026-12-05"]]);
     expect(d.actividad.map((e) => [e.descripcion, e.via, e.sha, haceCuanto(e.creada, p.datos.ahora)])).toEqual([
@@ -102,6 +123,28 @@ describe("detalle de PAY-12", () => {
     ]);
     expect(getItemSalida(p, "PAY-99")).toBeNull();
   });
+
+  it("get_item da las mismas URLs que las pantallas y la rama sugerida de cada tarea (HU-23)", () => {
+    const R = "https://github.com/glender222/pagos-app";
+    const salida = getItemSalida(p, "PAY-12")!;
+    expect(salida.url).toBe(`${R}/blob/hub/docs/hub/items/PAY-12.md?plain=1`);
+    expect(salida.tareas[2]).toEqual({
+      id: "T3",
+      titulo: "Webhook de confirmación",
+      asignado: "beto",
+      hecha: false,
+      depende_de: null,
+      estado: "tomada",
+      url: `${R}/blob/hub/docs/hub/items/PAY-12.md?plain=1#L21-L25`,
+      rama: "feat/PAY-12-T3-webhook",
+      rama_sugerida: "feat/PAY-12-T3-webhook-de-confirmacion",
+    });
+    expect(salida.ramas.map((r) => [r.url, r.pr?.url ?? null])).toEqual([
+      [`${R}/tree/feat/PAY-12-api`, `${R}/pull/4`],
+      [`${R}/tree/feat/PAY-12-T3-webhook`, null],
+    ]);
+    expect(salida.decisiones[0]!.url).toBe(`${R}/blob/hub/docs/hub/decisions/DEC-3.md?plain=1`);
+  });
 });
 
 describe("equipo de la demo (HU-12)", () => {
@@ -110,18 +153,22 @@ describe("equipo de la demo (HU-12)", () => {
 
   it("cada miembro con sus tareas tomadas, ramas activas y trabajo sin ítem", () => {
     expect(de("clara").tareas).toEqual([]);
-    expect(de("clara").ramas.map((r) => [r.nombre, r.pr?.numero])).toEqual([["feat/PAY-11-retries", 43]]);
+    expect(de("clara").ramas.map((r) => [r.nombre, r.pr?.numero])).toEqual([["feat/PAY-11-retries", 3]]);
     expect(de("clara").sinItem.map((x) => [x.rama.nombre, x.aviso?.items])).toEqual([
       ["hotfix/checkout-fix", ["PAY-12", "PAY-13"]],
     ]);
-    expect(de("ana").tareas).toEqual([{ itemId: "PAY-12", id: "T1", titulo: "API de cobro", via: "ui" }]);
-    expect(de("ana").sinItem.map((x) => x.rama.pr?.numero)).toEqual([45]);
-    expect(de("beto").tareas).toEqual([{ itemId: "PAY-12", id: "T3", titulo: "Webhook de confirmación", via: "mcp" }]);
+    expect(de("ana").tareas).toEqual([
+      expect.objectContaining({ itemId: "PAY-12", id: "T1", titulo: "API de cobro", via: "ui" }),
+    ]);
+    expect(de("ana").sinItem.map((x) => x.rama.pr?.numero)).toEqual([5]);
+    expect(de("beto").tareas).toEqual([
+      expect.objectContaining({ itemId: "PAY-12", id: "T3", titulo: "Webhook de confirmación", via: "mcp" }),
+    ]);
     expect(
       de("beto")
         .ramas.map((r) => r.nombre)
         .sort(),
-    ).toEqual(["feat/PAY-12-webhook", "feat/PAY-9-auth"]);
+    ).toEqual(["feat/PAY-12-T3-webhook", "feat/PAY-9-auth"]);
   });
 
   it("tareas libres por ítem (6) y las bloqueadas aparte, con a quién esperan", () => {
@@ -132,7 +179,12 @@ describe("equipo de la demo (HU-12)", () => {
       ["PAY-14", 3, false],
     ]);
     expect(v.bloqueadas).toEqual([
-      { itemId: "PAY-12", id: "T2", titulo: "Pantalla de pago", espera: { id: "T1", asignado: "ana" } },
+      expect.objectContaining({
+        itemId: "PAY-12",
+        id: "T2",
+        titulo: "Pantalla de pago",
+        espera: { id: "T1", asignado: "ana" },
+      }),
     ]);
   });
 

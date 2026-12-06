@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { plural, type Proyecto } from "@/domain/vista";
 import { Icono } from "./icono";
+import { LinkGithub } from "./ui";
 
 type Seccion = "tablero" | "equipo" | "sin-vincular" | "onboarding" | "ajustes";
 
@@ -38,12 +39,16 @@ export function Shell({
               <Icono nombre="hub" className="text-[20px] text-primary" />
               <span className="font-headline text-headline-md">Repo Hub</span>
             </Link>
-            <div className="flex w-full items-center justify-between gap-sm rounded-md border border-border bg-surface-raised px-sm py-sm">
-              <span className="flex min-w-0 items-center gap-sm">
-                <Icono nombre="folder_open" className="shrink-0 text-[16px] text-text-muted" />
+            <div className="flex items-stretch gap-xs">
+              <div className="flex min-w-0 flex-1 items-center rounded-md border border-border bg-surface-raised px-sm py-sm">
                 <span className="truncate font-mono text-mono-sm">{datos.nombre}</span>
-              </span>
-              <Icono nombre="unfold_more" className="shrink-0 text-[16px] text-text-muted" />
+              </div>
+              <LinkGithub
+                href={proyecto.enlaces.repo}
+                className="shrink-0 rounded-md border border-border bg-surface-raised px-sm text-label-sm transition-colors hover:border-text-muted"
+              >
+                GitHub
+              </LinkGithub>
             </div>
           </div>
 

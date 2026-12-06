@@ -45,7 +45,7 @@ export const TOOLS: Record<NombreTool, Tool> = {
   get_item: {
     lectura: true,
     descripcion:
-      "Detalle de un ítem: tareas (con estado libre/tomada/bloqueada/hecha), ramas vinculadas, decisiones y alertas de cruce.",
+      "Detalle de un ítem: tareas (con estado libre/tomada/bloqueada/hecha), ramas vinculadas, decisiones y alertas de cruce, con su URL en GitHub. Cada tarea trae rama_sugerida: usa ese nombre al crear tu rama para que quede vinculada a la tarea.",
     correr: getItem,
   },
   check_overlap: {

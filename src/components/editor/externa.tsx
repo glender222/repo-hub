@@ -2,9 +2,10 @@
 
 /** HU-20 · Alerta roja: un commit en la rama hub que no hizo hub-bot. */
 import { resolverExterna } from "@/app/p/acciones";
+import { enlacesGithub } from "@/domain/enlaces";
 import type { ExternaVista } from "@/services/lectura";
 import { Icono } from "../icono";
-import { BOTON_SECUNDARIO } from "../ui";
+import { BOTON_SECUNDARIO, LinkGithub } from "../ui";
 import { useAccion } from "./accion";
 import type { Editor } from "./tipos";
 
@@ -22,15 +23,13 @@ export function AvisoExterna({ externa: e, editor }: { externa: ExternaVista; ed
         <Icono nombre="gpp_maybe" className="shrink-0 text-[20px] text-danger" />
         <div className="flex min-w-0 flex-col gap-xs">
           <p className="text-body-md text-text">
-            {e.autor} editó la rama <span className="font-mono text-mono-sm">hub</span> fuera de Repo Hub: «{e.mensaje}»
-            (
-            <a
-              href={`https://github.com/${editor.owner}/${editor.repo}/commit/${e.sha}`}
-              className="font-mono text-mono-sm underline underline-offset-4"
+            {e.autor} editó la rama <span className="font-mono text-mono-sm">hub</span> fuera de Repo Hub: «{e.mensaje}»{" "}
+            <LinkGithub
+              href={enlacesGithub({ owner: editor.owner, nombre: editor.repo }).commit(e.sha)}
+              className="font-mono text-mono-sm"
             >
               {e.sha.slice(0, 7)}
-            </a>
-            )
+            </LinkGithub>
           </p>
           <p className="text-label-sm break-words text-text-muted">
             <span className="font-mono text-mono-sm">{e.archivos.join(", ")}</span>

@@ -1,7 +1,7 @@
 /** Piezas visuales compartidas (sistema de diseño de Stitch). */
 import type { ReactNode } from "react";
 import type { EstadoItem, TipoItem } from "@/domain/schemas";
-import type { Miembro } from "@/domain/vista";
+import type { Miembro, Rama } from "@/domain/vista";
 import { Icono } from "./icono";
 
 export const ICONO_TIPO: Record<TipoItem, string> = {
@@ -74,6 +74,81 @@ export function Avatar({ miembro, fondo = "bg-surface-raised" }: { miembro: Miem
 
 export function Mono({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <span className={`font-mono text-mono-sm ${className}`}>{children}</span>;
+}
+
+/**
+ * Link a GitHub (DESIGN.md): todo lo que viene del repo abre otra pestaña, lleva ↗
+ * y su etiqueta accesible lo dice. Los links sin ↗ se quedan dentro de Repo Hub.
+ */
+export function LinkGithub({
+  href,
+  children,
+  icono,
+  titulo,
+  className = "",
+}: {
+  href: string;
+  children: ReactNode;
+  /** Ícono de lo que abre, delante del texto ("fork_right", "merge"). */
+  icono?: string;
+  titulo?: string;
+  className?: string;
+}) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      title={titulo}
+      className={`group/github inline-flex max-w-full min-w-0 items-center gap-xs focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none ${className}`}
+    >
+      {icono && <Icono nombre={icono} className="shrink-0 text-[14px]" />}
+      <span className="min-w-0 wrap-anywhere underline-offset-4 group-hover/github:underline">{children}</span>
+      <Icono nombre="arrow_outward" className="shrink-0 text-[12px]" />
+      <span className="sr-only"> (abre GitHub)</span>
+    </a>
+  );
+}
+
+const COLOR_PR = {
+  abierto: "bg-info text-background",
+  mergeado: "bg-success text-background",
+  cerrado: "border border-border bg-surface text-text-muted",
+};
+
+export function ChipPr({ pr, href }: { pr: NonNullable<Rama["pr"]>; href: string }) {
+  return (
+    <LinkGithub
+      href={href}
+      icono="merge"
+      titulo={pr.titulo}
+      className={`shrink-0 rounded-full px-sm py-xs text-label-sm tabular-nums ${COLOR_PR[pr.estado]}`}
+    >
+      PR #{pr.numero} {pr.estado}
+    </LinkGithub>
+  );
+}
+
+export function ChipRama({ nombre, href }: { nombre: string; href: string }) {
+  return (
+    <LinkGithub
+      href={href}
+      icono="fork_right"
+      className="rounded-sm border border-border bg-surface px-sm py-xs font-mono text-mono-sm text-text"
+    >
+      {nombre}
+    </LinkGithub>
+  );
+}
+
+/** Cruce abierto: ícono y texto, nunca solo el color. */
+export function SenalCruce({ texto = "Cruce" }: { texto?: string }) {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-xs text-label-sm text-warning">
+      <Icono nombre="warning" className="text-[14px]" />
+      {texto}
+    </span>
+  );
 }
 
 export function Seccion({

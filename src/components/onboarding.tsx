@@ -7,7 +7,7 @@ import { haceCuanto, plural, resumirItem, type Proyecto } from "@/domain/vista";
 import { BotonOnboarding } from "./editor/onboarding";
 import type { Editor } from "./editor/tipos";
 import { Icono } from "./icono";
-import { Avatar, BadgeEstado, BOTON_SECUNDARIO, Mono } from "./ui";
+import { Avatar, BadgeEstado, BOTON_SECUNDARIO, LinkGithub, Mono } from "./ui";
 
 export type OnboardingVista = { datos: Onboarding; creado: string; fuentesItems: number; fuentesDecisiones: number };
 
@@ -28,14 +28,13 @@ function Tarjeta(p: { icono: string; titulo: string; extra: string; children: Re
   );
 }
 
-function ChipItem({ base, id, texto = id }: { base: string; id: string; texto?: string }) {
+const CHIP =
+  "inline-flex shrink-0 items-center rounded-sm border border-border bg-surface-raised px-sm py-xs font-mono text-mono-sm text-text transition-colors hover:border-text-muted focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none";
+
+function ChipItem({ base, id }: { base: string; id: string }) {
   return (
-    <Link
-      href={`${base}/items/${id}`}
-      className="inline-flex shrink-0 items-center gap-xs rounded-sm border border-border bg-surface-raised px-sm py-xs font-mono text-mono-sm text-text transition-colors hover:border-text-muted focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
-    >
-      {texto}
-      <Icono nombre="arrow_outward" className="text-[12px] text-text-muted" />
+    <Link href={`${base}/items/${id}`} className={CHIP}>
+      {id}
     </Link>
   );
 }
@@ -158,12 +157,17 @@ export function VistaOnboarding({
                 return (
                   <li key={d.id} className={`flex flex-col gap-sm ${FILA}`}>
                     <div className="flex items-center gap-sm">
-                      <ChipItem base={base} id={d.item} texto={d.id} />
+                      <LinkGithub href={proyecto.enlaces.decision(d.id)} className={CHIP}>
+                        {d.id}
+                      </LinkGithub>
                       <span className="text-body-md">{d.titulo}</span>
                     </div>
                     <p className="text-body-md text-text-muted">{x.por_que_importa}</p>
                     <p className="text-label-sm text-text-muted">
-                      <Mono>{d.item}</Mono> · registrada por {proyecto.miembro(d.autor).nombre}
+                      <Link href={`${base}/items/${d.item}`} className="hover:underline">
+                        <Mono>{d.item}</Mono>
+                      </Link>{" "}
+                      · registrada por {proyecto.miembro(d.autor).nombre}
                     </p>
                   </li>
                 );

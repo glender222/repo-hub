@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { agruparPorRama, calcularCruces, crucesDeRama, solapamientosPlan } from "@/domain/cruces";
 import { estadoTarea, participantes, resumenTareas } from "@/domain/estados";
 import { coincideGlob, modulosTocados, normalizarRuta, perteneceAModulo } from "@/domain/modulos";
-import type { Item, Tarea } from "@/domain/schemas";
-import { idsEnTexto, itemDeRama } from "@/domain/vinculos";
+import { TIPOS_ITEM, type Item, type Tarea } from "@/domain/schemas";
+import { borradorDesdeRama } from "@/domain/sin-vincular";
+import { idsEnTexto, itemDeRama, ramaDeTarea, ramaSugerida } from "@/domain/vinculos";
 
 const tarea = (id: string, extra: Partial<Tarea> = {}): Tarea => ({
   id,
@@ -105,6 +106,71 @@ describe("vinculación por ID", () => {
     expect(itemDeRama({ nombre: "mejoras", pr: { titulo: "PAY-13: total con descuentos" } }, items, "PAY")).toBe(
       "PAY-13",
     );
+  });
+});
+
+describe("la rama de una tarea se reconoce solo por su ID (HU-23)", () => {
+  const rama = (nombre: string, extra: { item?: string | null; titulo?: string; ultimoCommit?: string } = {}) => ({
+    nombre,
+    item: extra.item === undefined ? "PAY-12" : extra.item,
+    ultimoCommit: extra.ultimoCommit ?? "2026-12-06T10:00:00Z",
+    pr: extra.titulo ? { titulo: extra.titulo } : null,
+  });
+
+  it.each([
+    ["en el nombre", rama("feat/PAY-12-T1-api"), true],
+    ["en minúsculas", rama("feat/pay-12-t1-api"), true],
+    ["al final del nombre", rama("PAY-12/T1"), true],
+    ["en el título del PR", rama("feat/PAY-12-api", { titulo: "PAY-12/T1: API de cobro" }), true],
+    ["entre paréntesis en el título", rama("mejoras", { titulo: "PAY-12 (T1) API" }), true],
+    ["T1 no es T12", rama("feat/PAY-12-T12-api"), false],
+    ["T1 no es T1a", rama("feat/PAY-12-T1a"), false],
+    ["la tarea tiene que ir justo después del ítem", rama("feat/PAY-12-api-T1"), false],
+    ["sin ID de tarea", rama("feat/PAY-12-api"), false],
+    ["la tarea de otro ítem", rama("feat/PAY-13-T1-api", { item: "PAY-13" }), false],
+    ["vinculada a mano a otro ítem", rama("feat/PAY-12-T1-api", { item: "PAY-13" }), false],
+  ])("%s", (_, r, esperado) => {
+    expect(ramaDeTarea("PAY-12", "T1", [r])).toBe(esperado ? r : null);
+  });
+
+  it("si hay varias, la del commit más reciente", () => {
+    const vieja = rama("feat/PAY-12-T1-intento", { ultimoCommit: "2026-12-01T10:00:00Z" });
+    const nueva = rama("feat/PAY-12-T1-api", { ultimoCommit: "2026-12-06T10:00:00Z" });
+    expect(ramaDeTarea("PAY-12", "T1", [vieja, nueva])).toBe(nueva);
+  });
+});
+
+describe("nombre de rama sugerido (HU-23)", () => {
+  it.each([
+    ["feature", "Alertar tras 5 fallos seguidos", "feat/PAY-11-T3-alertar-tras-5-fallos-seguidos"],
+    ["bug", "Corregir el redondeo (ñandú)", "fix/PAY-11-T3-corregir-el-redondeo-nandu"],
+    ["refactor", "  ¿Separar módulos?  ", "refactor/PAY-11-T3-separar-modulos"],
+    ["chore", "🚀", "chore/PAY-11-T3"],
+    [
+      "feature",
+      "Pantalla de confirmación de pago con comprobante descargable en PDF",
+      "feat/PAY-11-T3-pantalla-de-confirmacion-de-pago-con",
+    ],
+    ["feature", "x".repeat(60), `feat/PAY-11-T3-${"x".repeat(40)}`],
+  ] as const)("%s: %s → %s", (tipo, titulo, esperado) => {
+    expect(ramaSugerida({ id: "PAY-11", tipo }, { id: "T3", titulo })).toBe(esperado);
+  });
+
+  it("Repo Hub la reconoce como de esa tarea y de ninguna otra, y le da el mismo tipo", () => {
+    for (const tipo of TIPOS_ITEM) {
+      const tareas = [tarea("T1"), tarea("T3", { titulo: "T1 y PAY-13 juntas" }), tarea("T30")];
+      const items = [item("PAY-11", ["src/webhooks"], { tipo, tareas }), item("PAY-13", ["src/checkout"])];
+      const nombre = ramaSugerida(items[0]!, tareas[1]!);
+      const rama = {
+        nombre,
+        pr: null,
+        ultimoCommit: "2026-12-06T10:00:00Z",
+        item: itemDeRama({ nombre }, items, "PAY"),
+      };
+      expect(rama.item).toBe("PAY-11");
+      expect(tareas.filter((t) => ramaDeTarea("PAY-11", t.id, [rama])).map((t) => t.id)).toEqual(["T3"]);
+      expect(borradorDesdeRama({ nombre, autor: "ana", archivos: [], pr: null }, [], "ana").tipo).toBe(tipo);
+    }
   });
 });
 
