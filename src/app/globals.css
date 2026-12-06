@@ -51,3 +51,153 @@
 html {
   color-scheme: dark;
 }
+
+/* Íconos (Material Symbols Outlined, como en el diseño). Clase propia y en la capa
+   base para que las utilidades de tamaño (text-[14px]) le ganen: la hoja de Google
+   define .material-symbols-outlined con font-size: 24px fuera de capas. */
+@layer base {
+  .icono {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    font-size: 24px;
+    line-height: 1;
+    box-sizing: content-box;
+    overflow: hidden;
+    white-space: nowrap;
+    direction: ltr;
+    vertical-align: middle;
+    font-family: "Material Symbols Outlined";
+    font-weight: normal;
+    font-style: normal;
+    letter-spacing: normal;
+    text-transform: none;
+    font-feature-settings: "liga";
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+/* Login: auroras que derivan detrás de la tarjeta */
+@keyframes aurora-a {
+  0% {
+    transform: translate(-38vw, -34vh) rotate(0deg) scale(1);
+  }
+  25% {
+    transform: translate(36vw, -30vh) rotate(90deg) scale(1.1);
+  }
+  50% {
+    transform: translate(38vw, 32vh) rotate(180deg) scale(0.95);
+  }
+  75% {
+    transform: translate(-36vw, 30vh) rotate(270deg) scale(1.08);
+  }
+  100% {
+    transform: translate(-38vw, -34vh) rotate(360deg) scale(1);
+  }
+}
+@keyframes aurora-b {
+  0% {
+    transform: translate(36vw, 30vh) rotate(0deg) scale(1.05);
+  }
+  25% {
+    transform: translate(-34vw, 32vh) rotate(-90deg) scale(0.92);
+  }
+  50% {
+    transform: translate(-36vw, -30vh) rotate(-180deg) scale(1.12);
+  }
+  75% {
+    transform: translate(34vw, -32vh) rotate(-270deg) scale(0.98);
+  }
+  100% {
+    transform: translate(36vw, 30vh) rotate(-360deg) scale(1.05);
+  }
+}
+@keyframes aurora-c {
+  0% {
+    transform: translate(0vw, -38vh) rotate(0deg) scale(1);
+  }
+  33% {
+    transform: translate(38vw, 18vh) rotate(120deg) scale(1.12);
+  }
+  66% {
+    transform: translate(-38vw, 18vh) rotate(240deg) scale(0.94);
+  }
+  100% {
+    transform: translate(0vw, -38vh) rotate(360deg) scale(1);
+  }
+}
+@keyframes aurora-giro {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+.aurora-blob {
+  position: absolute;
+  border-radius: 42% 58% 64% 36% / 46% 38% 62% 54%;
+  filter: blur(96px);
+  will-change: transform;
+}
+.aurora-blob-a {
+  width: 680px;
+  height: 420px;
+  background: radial-gradient(
+    ellipse at 40% 50%,
+    rgba(45, 212, 191, 0.28),
+    rgba(74, 222, 128, 0.16) 55%,
+    transparent 78%
+  );
+  animation: aurora-a 12s linear infinite;
+}
+.aurora-blob-b {
+  width: 640px;
+  height: 440px;
+  background: radial-gradient(
+    ellipse at 60% 50%,
+    rgba(167, 139, 250, 0.28),
+    rgba(96, 165, 250, 0.16) 55%,
+    transparent 78%
+  );
+  animation: aurora-b 14s linear infinite;
+}
+.aurora-blob-c {
+  width: 600px;
+  height: 380px;
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(96, 165, 250, 0.24),
+    rgba(45, 212, 191, 0.14) 55%,
+    transparent 78%
+  );
+  animation: aurora-c 10s linear infinite;
+}
+.aurora-contorno {
+  position: absolute;
+  inset: -1px;
+  border-radius: 13px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.aurora-contorno::before {
+  content: "";
+  position: absolute;
+  inset: -60%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    rgba(45, 212, 191, 0.55) 55deg,
+    rgba(96, 165, 250, 0.5) 110deg,
+    rgba(167, 139, 250, 0.55) 165deg,
+    rgba(74, 222, 128, 0.4) 210deg,
+    transparent 270deg
+  );
+  animation: aurora-giro 7s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .aurora-blob,
+  .aurora-contorno::before {
+    animation: none;
+  }
+}

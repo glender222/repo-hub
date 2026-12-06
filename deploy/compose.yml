@@ -1,0 +1,60 @@
+# Producción en la VM (~/repo-hub/compose.yml). Lo copia el job "desplegar" de la CI.
+# Las variables (IMAGE_TAG, POSTGRES_PASSWORD y los secretos de la app) vienen de
+# ~/repo-hub/.env, que vive solo en la VM y nunca entra al repo.
+name: repo-hub
+
+services:
+  app:
+    image: ghcr.io/glender222/repo-hub:${IMAGE_TAG:?falta IMAGE_TAG}
+    env_file: .env
+    environment:
+      APP_VERSION: ${IMAGE_TAG}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 512m
+    networks: [interna]
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: repohub
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD}
+      POSTGRES_DB: repohub
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=30"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U repohub -d repohub"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    mem_limit: 384m
+    networks: [interna]
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+    mem_limit: 128m
+    # "edge" es compartida con presentacontrol-web, que Caddy sigue sirviendo en :80
+    networks: [interna, edge]
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
+
+networks:
+  interna: {}
+  edge:
+    external: true

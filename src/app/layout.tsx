@@ -13,6 +13,14 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="es" className={`dark ${inter.variable} ${mono.variable} h-full antialiased`}>
+      <head>
+        {/* Íconos del diseño (Material Symbols Outlined) */}
+        {/* eslint-disable-next-line @next/next/no-page-custom-font, @next/next/google-font-display -- fuente de íconos: display=block evita ver el nombre del ícono */}
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"
+        />
+      </head>
       <body className="min-h-full bg-background font-body text-text">{children}</body>
     </html>
   );

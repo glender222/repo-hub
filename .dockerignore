@@ -1,0 +1,16 @@
+.git
+.github
+.next
+node_modules
+coverage
+dist
+.env
+.env.*
+!.env.example
+.claude
+tests
+deploy
+*.md
+!README.md
+Dockerfile
+.dockerignore

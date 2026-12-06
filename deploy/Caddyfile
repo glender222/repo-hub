@@ -1,0 +1,17 @@
+# Repo Hub con HTTPS automático (Let's Encrypt)
+repo-hub.glendervargas.me {
+	encode zstd gzip
+	reverse_proxy app:3000
+}
+
+# Host provisional mientras se propaga el DNS del dominio (sslip.io resuelve a la IP de la VM).
+repo-hub.20.25.246.153.sslip.io {
+	encode zstd gzip
+	reverse_proxy app:3000
+}
+
+# Cualquier otro host (incluida la IP pelada) sigue yendo a PresentaControl,
+# igual que antes de que Caddy tomara el puerto 80.
+:80 {
+	reverse_proxy presentacontrol-web:3000
+}
